@@ -1138,6 +1138,12 @@ pub struct FormChoice {
     /// Allow entering a custom value in a PDF dropdown.
     pub pdf_editable: bool,
 
+    /// Share a PDF dropdown value between placements with the same explicit
+    /// name in this form. Enable this on every placement. Options, selection,
+    /// editability, and required and disabled flags must agree. The first
+    /// placement supplies the field label. HTML controls remain independent.
+    pub pdf_shared: bool,
+
     /// The name of this field.
     ///
     /// If `{auto}`, will be automatically generated as `{"field-<n>"}` when

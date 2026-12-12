@@ -51,4 +51,17 @@ compile_form('#form[#form.textbox(pdf-calculation-order: 1)]',
              error="pdf-calculation-order requires pdf-calculate")
 compile_form('#form[#form.choice(options: ("x",), multiple: true, pdf-editable: true)]',
              error="pdf-editable requires a dropdown")
+
+dropdown = '#form.choice(name: "currency", options: ("EUR", "USD"), pdf-shared: true)'
+shared = compile_form(f"#form[{dropdown} #pagebreak() {dropdown}]")
+assert len(shared["/Fields"]) == 1
+parent = shared["/Fields"][0]
+kids = parent.get_object()["/Kids"]
+assert len(kids) == 2
+assert all(kid.get_object().raw_get("/Parent") == parent for kid in kids)
+assert kids[0].get_object().raw_get("/P") != kids[1].get_object().raw_get("/P")
+different = dropdown.replace("USD", "GBP")
+compile_form(f"#form[{dropdown} {different}]", error="inconsistent shared dropdown")
+ordinary = dropdown.replace(", pdf-shared: true", "")
+compile_form(f"#form[{ordinary} {ordinary}]", error="two distinct form fields")
 print("AcroForm export checks passed")

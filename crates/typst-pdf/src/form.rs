@@ -21,7 +21,9 @@ use typst_layout::PagedDocument;
 use typst_library::diag::{
     At, ExpectInternal, SourceResult, bail, panic_internal, warning,
 };
-use typst_library::foundations::{Content, IntoValue, NativeElement, Repr, StyleChain};
+use typst_library::foundations::{
+    Content, IntoValue, NativeElement, Repr, Smart, StyleChain,
+};
 use typst_library::introspection::{Introspector, Location};
 use typst_library::layout::{Abs, FixedAlignment, Frame, Sides, Transform};
 use typst_library::model::{
@@ -790,6 +792,8 @@ pub(crate) fn build_field_tree(gc: &mut GlobalContext) -> SourceResult<kf::Field
 pub(crate) struct AcroForm {
     /// Interactive form fields.
     fields: IndexMap<Location, Field, FxBuildHasher>,
+    /// Each shared dropdown placement resolves to its first field.
+    placements: HashMap<Location, Location>,
     /// Mapping from a form's location to the index range in the `fields` index
     /// map.
     form_to_fields: HashMap<Location, (usize, usize)>,
@@ -819,9 +823,41 @@ impl AcroForm {
 
             let index_start = acro_form.fields.len();
 
+            let mut shared = HashMap::new();
             for field in fields {
                 let id = acro_form.fields.len();
                 let location = field.location().unwrap();
+                let styles = StyleChain::default();
+                if let Some(choice) = field.to_packed::<FormChoice>()
+                    && choice.pdf_shared.get(styles)
+                {
+                    let Smart::Custom(name) = choice.name.get_cloned(styles) else {
+                        bail!(field.span(), "pdf-shared requires an explicit name");
+                    };
+                    if choice.multiple.get(styles) {
+                        bail!(field.span(), "pdf-shared requires a dropdown");
+                    }
+                    let settings = (
+                        choice.options.get_cloned(styles),
+                        choice.value_indices.clone(),
+                        choice.pdf_editable.get(styles),
+                        choice.disabled.get(styles),
+                        choice.required.get(styles),
+                    );
+                    let (first, original, span) = shared
+                        .entry(name.clone())
+                        .or_insert_with(|| (location, settings.clone(), field.span()));
+                    if *first != location {
+                        if *original != settings {
+                            bail!(
+                                field.span(), "inconsistent shared dropdown `{name}`";
+                                hint[*span]: "the first placement is here";
+                            );
+                        }
+                        acro_form.placements.insert(location, *first);
+                        continue;
+                    }
+                }
                 let name_generator = || gen_field_name(id as u64 + 1);
                 let field = Field::new(document, field, name_generator)?;
 
@@ -838,7 +874,8 @@ impl AcroForm {
     }
 
     pub(crate) fn get_field_mut(&mut self, location: Location) -> Option<&mut Field> {
-        self.fields.get_mut(&location)
+        self.fields
+            .get_mut(self.placements.get(&location).unwrap_or(&location))
     }
 
     pub(crate) fn get_field_iter_of_form(
