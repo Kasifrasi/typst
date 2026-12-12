@@ -650,6 +650,20 @@ const FORM_TEXTBOX_RULE: ShowFn<FormTextbox> = |elem, engine, styles| {
     }
     elem.validate_value_length(styles)?;
 
+    if let Some(display) = elem.pdf_initial_display.get_ref(styles) {
+        if elem.value.get_ref(styles).is_none()
+            || elem.pdf_format.get_ref(styles).is_none()
+        {
+            bail!(span, "pdf-initial-display requires both value and pdf-format");
+        }
+        if kind == TextboxKind::FixedWidth
+            && let Some(limit) = max_length
+            && display.chars().count() > limit as usize
+        {
+            bail!(span, "pdf-initial-display exceeds the number of fixed-width cells");
+        }
+    }
+
     let default_width =
         if multiline { FULL_WIDTH } else { Smart::Custom(Em::new(18.0).into()) };
     let default_height =
@@ -738,7 +752,11 @@ const FORM_WIDGET_RULE: ShowFn<FormWidget> = |elem, _, styles| {
     } else if field.is::<FormRadioButton>() {
         radio_widget_rule(elem.checked.get(styles).unwrap_or_default(), span)
     } else if let Some(textbox) = field.to_packed::<FormTextbox>() {
-        let value = textbox.value.get_cloned(styles).unwrap_or_default();
+        let value = textbox
+            .pdf_initial_display
+            .get_cloned(styles)
+            .or_else(|| textbox.value.get_cloned(styles))
+            .unwrap_or_default();
         let kind = textbox.kind.get(styles);
         let expand_height =
             kind == TextboxKind::MultiLine || !textbox.height.get(styles).is_auto();

@@ -967,6 +967,15 @@ pub struct FormTextbox {
     /// PDF JavaScript for formatting the displayed value in supporting readers.
     pub pdf_format: Option<EcoString>,
 
+    /// The formatted text to draw initially in paged output. For example,
+    /// use `{value: "5", pdf-initial-display: "[5]"}` with a `pdf-format`
+    /// script that adds brackets. Typst does not execute the script.
+    ///
+    /// The stored value and reset value remain unchanged. A reader may
+    /// regenerate the appearance on opening or editing the field. Requires
+    /// both `value` and `pdf-format`. Has no effect on HTML controls.
+    pub pdf_initial_display: Option<EcoString>,
+
     /// PDF JavaScript for recalculating the field in supporting readers.
     /// Provide a useful initial value for readers with scripting disabled.
     pub pdf_calculate: Option<EcoString>,

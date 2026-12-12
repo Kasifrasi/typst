@@ -17,6 +17,7 @@
     name: "total", value: "5", disabled: true,
     pdf-calculate: "event.value = Number(this.getField('subtotal').value) + 1;",
     pdf-calculation-order: 2,
+    pdf-initial-display: "[5]",
     pdf-format: "event.value = '[' + event.value + ']';",
   ) <total>
 
