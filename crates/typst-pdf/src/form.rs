@@ -4,7 +4,8 @@ use az::SaturatingAs;
 use ecow::EcoString;
 use indexmap::IndexMap;
 use krilla::action::{
-    Action, ActionFieldFilter, ResetFormAction, SubmissionFormat, SubmitFormAction,
+    Action, ActionFieldFilter, JavaScriptAction, ResetFormAction, SubmissionFormat,
+    SubmitFormAction,
 };
 use krilla::annotation as ka;
 use krilla::form as kf;
@@ -44,6 +45,7 @@ pub(crate) struct Field {
     span: Span,
     /// The underlying krilla field.
     krilla_field: kf::FieldKind,
+    calculation_order: Option<u32>,
 }
 
 impl Field {
@@ -80,6 +82,7 @@ impl Field {
                 .map(Option::flatten)
         };
 
+        let mut calculation_order = None;
         let (name, krilla_field) = if let Some(button) = field.to_packed::<FormButton>() {
             let name = button.name.get_cloned(styles).unwrap_or_else(name_generator);
             let partial_name = name.rsplit('.').next().unwrap().to_string();
@@ -159,12 +162,34 @@ impl Field {
             let fixed_width = kind == TextboxKind::FixedWidth;
             let spellcheck = textbox.spellcheck.get(styles).unwrap_or(true);
 
+            let script = |source: &Option<EcoString>| {
+                source
+                    .as_ref()
+                    .map(|source| {
+                        JavaScriptAction::new(source.to_string())
+                            .map_err(|err| err.to_string())
+                            .at(span)
+                    })
+                    .transpose()
+            };
+            let calculate = script(textbox.pdf_calculate.get_ref(styles))?;
+            let order = textbox.pdf_calculation_order.get(styles);
+            if calculate.is_some() {
+                calculation_order = Some(order.unwrap_or_default());
+            } else if order.is_some() {
+                bail!(span, "pdf-calculation-order requires pdf-calculate");
+            }
+
             let krilla_field = kf::FormField::text(partial_name)
+                .with_action_keystroke(script(textbox.pdf_keystroke.get_ref(styles))?)
+                .with_action_validate(script(textbox.pdf_validate.get_ref(styles))?)
+                .with_action_format(script(textbox.pdf_format.get_ref(styles))?)
+                .with_action_calculate(calculate)
                 .with_location(Some(span.into_raw()))
                 .with_alt_name(get_alt_name()?)
                 .with_value(value.clone())
                 .with_default_value(value)
-                .with_mutliline(multiline)
+                .with_multiline(multiline)
                 .with_required(required)
                 .with_read_only(read_only)
                 .with_max_length(max_length)
@@ -178,6 +203,10 @@ impl Field {
             let partial_name = name.rsplit('.').next().unwrap().to_string();
 
             let multiple = choice_field.multiple.get(styles);
+            let editable = choice_field.pdf_editable.get(styles);
+            if multiple && editable {
+                bail!(span, "pdf-editable requires a dropdown");
+            }
             let value = choice_field
                 .value_indices
                 .as_ref()
@@ -212,6 +241,7 @@ impl Field {
             } else {
                 let value = value.first().copied();
                 let krilla_field = kf::FormField::combobox(partial_name)
+                    .with_edit(editable)
                     .with_location(Some(span.into_raw()))
                     .with_alt_name(get_alt_name()?)
                     .with_value(value)
@@ -237,7 +267,7 @@ impl Field {
             panic_internal("unknown field type").at(field.span())?
         };
 
-        Ok(Self { name, span, krilla_field })
+        Ok(Self { name, span, krilla_field, calculation_order })
     }
 
     pub(crate) fn insert_annotation(
@@ -766,6 +796,17 @@ pub(crate) struct AcroForm {
 }
 
 impl AcroForm {
+    /// Preserve source order for ties, before grouping hierarchical field names.
+    pub(crate) fn calculation_order(&self) -> Vec<String> {
+        let mut entries: Vec<_> = self
+            .fields
+            .values()
+            .filter_map(|field| Some((field.calculation_order?, field.name.to_string())))
+            .collect();
+        entries.sort_by_key(|(order, _)| *order);
+        entries.into_iter().map(|(_, name)| name).collect()
+    }
+
     pub(crate) fn collect_from_document(document: &PagedDocument) -> SourceResult<Self> {
         let introspector = document.introspector();
         let mut acro_form = AcroForm::default();

@@ -957,6 +957,24 @@ impl ShowSet for Packed<FormRadioButton> {
 /// throw an error when exporting to PDF 2.0.
 #[elem(name = "textbox", since = "unreleased", Locatable, Tagged, ShowSet)]
 pub struct FormTextbox {
+    /// PDF JavaScript run by supporting readers when editing this field.
+    /// Only use trusted scripts. Typst embeds the source without executing it.
+    pub pdf_keystroke: Option<EcoString>,
+
+    /// PDF JavaScript for validating a committed value in supporting readers.
+    pub pdf_validate: Option<EcoString>,
+
+    /// PDF JavaScript for formatting the displayed value in supporting readers.
+    pub pdf_format: Option<EcoString>,
+
+    /// PDF JavaScript for recalculating the field in supporting readers.
+    /// Provide a useful initial value for readers with scripting disabled.
+    pub pdf_calculate: Option<EcoString>,
+
+    /// Lower numbers calculate first. Ties follow document order.
+    /// Only applies when a calculation script is present.
+    pub pdf_calculation_order: Option<u32>,
+
     /// The name of this field.
     ///
     /// If `{auto}`, will be automatically generated as `{"field-<n>"}` when
@@ -1117,6 +1135,9 @@ pub enum TextboxKind {
 /// rule.
 #[elem(name = "choice", since = "unreleased", Locatable, Tagged, Synthesize, ShowSet)]
 pub struct FormChoice {
+    /// Allow entering a custom value in a PDF dropdown.
+    pub pdf_editable: bool,
+
     /// The name of this field.
     ///
     /// If `{auto}`, will be automatically generated as `{"field-<n>"}` when

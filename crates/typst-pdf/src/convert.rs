@@ -98,6 +98,7 @@ pub fn convert(
     document.set_tag_tree(tree);
 
     if !gc.acro_form.is_empty() {
+        document.set_calculation_order(gc.acro_form.calculation_order());
         document.set_field_tree(build_field_tree(&mut gc)?);
     }
 
@@ -475,6 +476,11 @@ fn finish(document: Document, gc: GlobalContext) -> SourceResult<Vec<u8>> {
     match document.finish() {
         Ok(bytes) => Ok(bytes),
         Err(err) => match err {
+            KrillaError::InvalidWidget(_)
+            | KrillaError::InvalidChoice(_)
+            | KrillaError::InvalidTextAppearance(_)
+            | KrillaError::InvalidCalculationOrder(_)
+            | KrillaError::ScriptTooLong(_) => bail!(Span::detached(), "{err}"),
             KrillaError::Font(f, err) => {
                 bail!(
                     Span::detached(),
@@ -819,6 +825,19 @@ fn convert_validation_error(
                 hint: "remove `form.widget` show rules that vary on the widget's `state`";
             )
         }
+        ValidationError::WidgetOutsideForm(loc) => error!(
+            to_span(*loc),
+            "{prefix} widget must belong to a form structure element"
+        ),
+        ValidationError::InvalidFormTag(loc) => {
+            error!(to_span(*loc), "{prefix} invalid form structure element")
+        }
+        ValidationError::WidgetNotVisibleAndPrintable(loc) => {
+            error!(to_span(*loc), "{prefix} widget must be visible and printable")
+        }
+        ValidationError::ContainsDocumentJavaScript => {
+            error!(Span::detached(), "{prefix} document JavaScript is not allowed")
+        }
         ValidationError::ContainsMutatingAction(loc) => {
             let span = to_span(*loc);
             error!(
@@ -829,7 +848,7 @@ fn convert_validation_error(
         ValidationError::ContainsAdditionalActions(loc) => {
             let span = to_span(*loc);
             error!(
-                span, "{prefix} annotation performs an action when clicked";
+                span, "{prefix} form or annotation contains additional actions";
                 hint: "actions are not supported in this PDF standard";
                 hint: "remove the action from the element";
             )
