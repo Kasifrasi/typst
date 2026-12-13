@@ -60,3 +60,19 @@ The total starts at 780. Enter 3 in the first quantity and 2 in the last
 to obtain 800 then 920. Choose MZN in the last dropdown. Check all copies
 after saving and reopening with scripting disabled. A successful Firefox
 test provides no assurance about other readers or physical printing.
+
+## Reference comparison
+
+For the pin update from 18d0131 run the model/form.typ tests in the
+parent checkout and the new checkout. Compare their stores with pypdf
+and pypdfium2 before accepting new PDF hashes.
+
+```sh
+python3 tools/acroform/compare.py path/to/old/tests/store tests/store --render --upgrade
+```
+
+This one-time comparison requires explicit zero-width borders on the
+new widgets. It allows dropping redundant list indices for an empty
+selection or a uniquely specified single value. Missing rollover and
+down states in the old file must match their normal drawings in the new
+file. Use the default comparison for subsequent changes.
