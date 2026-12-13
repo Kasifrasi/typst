@@ -1,15 +1,17 @@
 #set page(width: 14cm, height: auto, margin: 15mm)
 #set par(spacing: 10pt)
+#show form.textbox.where(disabled: true): set text(fill: luma(60))
 #form[
   = Calculation order
-  Enter 3 and leave the quantity field. With scripting enabled, the subtotal
-  becomes 6 and the formatted total becomes \[7\].
+  With scripting enabled, enter 12 and press Tab. Validation limits the
+  quantity to 9. Then enter 3 and press Tab for a subtotal of 6 and a
+  formatted total of \[7\].
 
   #form.label(<qty>)[Quantity]
   #form.textbox(
     name: "qty", value: "2",
     pdf-keystroke: "event.rc = event.willCommit || /^[0-9]*$/.test(event.change);",
-    pdf-validate: "event.rc = /^[0-9]+$/.test(event.value);",
+    pdf-validate: "event.rc = /^[0-9]+$/.test(event.value); if (event.rc) event.value = Math.min(9, Number(event.value));",
   ) <qty>
 
   #form.label(<total>)[Total]

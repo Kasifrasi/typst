@@ -53,10 +53,17 @@ async function roundtrip() {
     await openForm(original, true, async (page, qty) => {
       await checkResult(page, ["2", "4", "[5]"]);
       await checkCurrency(page, "EUR");
-      await qty.click();
-      await qty.press("ControlOrMeta+a");
-      await page.keyboard.type("3x");
-      await qty.press("Tab");
+      const enter = async input => {
+        await qty.click();
+        await qty.press("ControlOrMeta+a");
+        await page.keyboard.type(input);
+        await qty.press("Tab");
+      };
+      // Only the validation action can turn 12 into 9. Both calculations
+      // must see the normalized value, even before saving the document.
+      await enter("12");
+      await checkResult(page, ["9", "18", "[19]"]);
+      await enter("3x");
       await checkResult(page, ["3", "6", "[7]"]);
       const currency = page.locator('.annotationLayer [name="unit"]').last();
       await currency.selectOption("USD");

@@ -41,7 +41,7 @@ assert fields["unit"]["/Ff"] & (1 << 18)
 expected_actions = {
     "qty": {
         "/K": "event.rc = event.willCommit || /^[0-9]*$/.test(event.change);",
-        "/V": "event.rc = /^[0-9]+$/.test(event.value);",
+        "/V": "event.rc = /^[0-9]+$/.test(event.value); if (event.rc) event.value = Math.min(9, Number(event.value));",
     },
     "total": {
         "/C": "event.value = Number(this.getField('subtotal').value) + 1;",
