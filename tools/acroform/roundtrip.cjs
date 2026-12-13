@@ -37,6 +37,13 @@ async function checkResult(page, expected) {
   }, expected);
 }
 
+async function checkCurrency(page, expected) {
+  await page.waitForFunction(value => {
+    const widgets = document.querySelectorAll('.annotationLayer [name="unit"]');
+    return widgets.length === 2 && Array.from(widgets).every(widget => widget.value === value);
+  }, expected);
+}
+
 async function roundtrip() {
   const dir = mkdtempSync(join(tmpdir(), "typst-form-"));
   const original = join(dir, "actions.pdf");
@@ -45,11 +52,16 @@ async function roundtrip() {
     execFileSync(process.argv[2], ["compile", join(__dirname, "actions.typ"), original]);
     await openForm(original, true, async (page, qty) => {
       await checkResult(page, ["2", "4", "[5]"]);
+      await checkCurrency(page, "EUR");
       await qty.click();
       await qty.press("ControlOrMeta+a");
       await page.keyboard.type("3x");
       await qty.press("Tab");
       await checkResult(page, ["3", "6", "[7]"]);
+      const currency = page.locator('.annotationLayer [name="unit"]').last();
+      await currency.selectOption("USD");
+      await currency.press("Tab");
+      await checkCurrency(page, "USD");
       const bytes = await page.evaluate(async () =>
         Array.from(await window.PDFViewerApplication.pdfDocument.saveDocument())
       );
@@ -58,6 +70,7 @@ async function roundtrip() {
     // Prevent scripts from repairing missing values on reopen.
     await openForm(saved, false, async page => {
       await checkResult(page, ["3", "6", "[7]"]);
+      await checkCurrency(page, "USD");
       const fields = await page.evaluate(() =>
         window.PDFViewerApplication.pdfDocument.getFieldObjects()
       );

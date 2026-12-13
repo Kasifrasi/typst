@@ -10,7 +10,7 @@ use krilla::action::{
 use krilla::annotation as ka;
 use krilla::configure::PdfVersion;
 use krilla::form as kf;
-use krilla::form::variable_text::{FormFont, VariableAppearance};
+use krilla::form::variable_text::{FormFont, TextAlignment, VariableAppearance};
 use krilla::geom as kg;
 use krilla::num::NormalizedF32;
 use krilla::page::Page;
@@ -281,7 +281,7 @@ impl Field {
         Ok(Self { name, span, krilla_field, calculation_order })
     }
 
-    pub(crate) fn insert_annotation(
+    fn insert_annotation(
         &mut self,
         page: &mut Page,
         annotation: WidgetAnnotation,
@@ -813,12 +813,52 @@ pub(crate) fn build_field_tree(gc: &mut GlobalContext) -> SourceResult<kf::Field
     Ok(kf::FieldTree { fields: to_krilla_tree(fields) })
 }
 
+/// A shared dropdown has only one /DA and /Q, even when its widgets have
+/// different dimensions and independent normal appearance streams.
+#[derive(Debug)]
+struct DropdownStyle {
+    appearance: VariableAppearance,
+    alignment: TextAlignment,
+    span: Span,
+}
+
+impl DropdownStyle {
+    /// Compare the actual PDF editing settings. Two different source fonts
+    /// can resolve to the same standard font in PDF 1.x.
+    fn difference(
+        &self,
+        ap: &VariableAppearance,
+        alignment: TextAlignment,
+    ) -> Option<&'static str> {
+        let same_font = match (&self.appearance.font, &ap.font) {
+            (FormFont::Standard(a), FormFont::Standard(b)) => a == b,
+            (FormFont::Embedded(a), FormFont::Embedded(b)) => a == b,
+            _ => false,
+        };
+        if !same_font {
+            Some("font")
+        } else if self.appearance.font_size != ap.font_size {
+            Some("font size")
+        } else if self.appearance.paint != ap.paint {
+            Some("text color")
+        } else if self.appearance.opacity != ap.opacity {
+            Some("text opacity")
+        } else if self.alignment != alignment {
+            Some("horizontal alignment")
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct AcroForm {
     /// Interactive form fields.
     fields: IndexMap<Location, Field, FxBuildHasher>,
     /// Each shared dropdown placement resolves to its first field.
     placements: HashMap<Location, Location>,
+    /// Editing style of the first exported widget, keyed by field location.
+    shared_styles: HashMap<Location, DropdownStyle>,
     /// Mapping from a form's location to the index range in the `fields` index
     /// map.
     form_to_fields: HashMap<Location, (usize, usize)>,
@@ -872,6 +912,7 @@ impl AcroForm {
                     let (first, original, span) = shared
                         .entry(name.clone())
                         .or_insert_with(|| (location, settings.clone(), field.span()));
+                    acro_form.placements.insert(location, *first);
                     if *first != location {
                         if *original != settings {
                             bail!(
@@ -879,7 +920,6 @@ impl AcroForm {
                                 hint[*span]: "the first placement is here";
                             );
                         }
-                        acro_form.placements.insert(location, *first);
                         continue;
                     }
                 }
@@ -898,9 +938,40 @@ impl AcroForm {
         Ok(acro_form)
     }
 
-    pub(crate) fn get_field_mut(&mut self, location: Location) -> Option<&mut Field> {
-        self.fields
-            .get_mut(self.placements.get(&location).unwrap_or(&location))
+    pub(crate) fn insert_annotation(
+        &mut self,
+        page: &mut Page,
+        annotation: WidgetAnnotation,
+        action: Option<Action>,
+        editing_appearance: Option<VariableAppearance>,
+    ) -> SourceResult<Identifier> {
+        let location = annotation.field_location;
+        let shared = self.placements.get(&location);
+        let field = self
+            .fields
+            .get_mut(shared.unwrap_or(&location))
+            .expect_internal("could not find field for location")
+            .at(annotation.span)?;
+
+        if let Some(&first) = shared
+            && let Some(ap) = &editing_appearance
+            && let Some(alignment) = annotation.get_krilla_text_alignment()
+        {
+            let style =
+                self.shared_styles.entry(first).or_insert_with(|| DropdownStyle {
+                    appearance: ap.clone(),
+                    alignment,
+                    span: annotation.span,
+                });
+            if let Some(property) = style.difference(ap, alignment) {
+                bail!(
+                    annotation.span, "inconsistent {property} for shared dropdown `{}`", field.name;
+                    hint[style.span]: "the first exported widget is here";
+                    hint: "use the same {property} for all placements of this field";
+                );
+            }
+        }
+        field.insert_annotation(page, annotation, action, editing_appearance)
     }
 
     pub(crate) fn get_field_iter_of_form(

@@ -1158,7 +1158,10 @@ pub struct FormChoice {
     /// Share a PDF dropdown value between placements with the same explicit
     /// name in this form. Enable this on every placement. Options, selection,
     /// editability, and required and disabled flags must agree. The first
-    /// placement supplies the field label. HTML controls remain independent.
+    /// placement supplies the field label. All exported widgets share a
+    /// single editing font, size, text color, opacity, and horizontal
+    /// alignment. Their dimensions and borders may differ. HTML controls
+    /// remain independent.
     pub pdf_shared: bool,
 
     /// The name of this field.

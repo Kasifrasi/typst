@@ -28,8 +28,18 @@
     pdf-calculation-order: 1,
   ) <sub>
 
-  #form.label(<unit>)[Currency]
-  #form.choice(
-    name: "unit", options: ("EUR", "USD"), pdf-editable: true,
-  ) <unit>
+  == Shared currency
+  Choose USD in either dropdown. Both should show USD after reopening.
+
+  #let currency = form.choice.with(
+    name: "unit", options: ("EUR", "USD", "MZN"), value: "EUR",
+    pdf-editable: true, pdf-shared: true,
+  )
+  #grid(
+    columns: (1fr, 1fr), gutter: 10pt,
+    [#form.label(<unit>)[Order]],
+    [#form.label(<receipt>)[Receipt]],
+    [#currency(width: 100%) <unit>],
+    [#currency(width: 70%) <receipt>],
+  )
 ]

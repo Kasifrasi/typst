@@ -17,7 +17,7 @@ def compile_form(source, *args, error=None):
         )
         if error is not None:
             assert result.returncode and error in result.stderr, result.stderr
-            return
+            return result.stderr
         assert result.returncode == 0, result.stderr
         return PdfReader(pdf).trailer["/Root"]["/AcroForm"]
 
@@ -147,6 +147,53 @@ different = dropdown.replace("USD", "GBP")
 compile_form(f"#form[{dropdown} {different}]", error="inconsistent shared dropdown")
 ordinary = dropdown.replace(", pdf-shared: true", "")
 compile_form(f"#form[{ordinary} {ordinary}]", error="two distinct form fields")
+
+# One field has one editing style, but each widget has its own geometry.
+def placements(first, second):
+    return f"#form[{first} #pagebreak() {second}]"
+
+
+for style, prop in [
+    ('text(font: "DejaVu Sans Mono")', "font"),
+    ('text(weight: "bold")', "font"),
+    ("text(size: 17pt)", "font size"),
+    ("text(fill: blue)", "text color"),
+    ("text(fill: luma(0, 50%))", "text opacity"),
+    ("align(right)", "horizontal alignment"),
+]:
+    message = compile_form(
+        placements(dropdown, f"#{style}[{dropdown}]"),
+        "--ignore-system-fonts",
+        error=f"inconsistent {prop} for shared dropdown `currency`",
+    )
+    assert "the first exported widget is here" in message
+
+# Compare editing fonts after PDF conversion. These two bundled families
+# both resolve to Helvetica for editing in PDF 1.x.
+regular = f'#text(font: "New Computer Modern")[{dropdown}]'
+math = f'#text(font: "New Computer Modern Math")[{dropdown}]'
+compile_form(placements(regular, math), "--ignore-system-fonts", "--pdf-standard", "1.7")
+mono = f'#text(font: "DejaVu Sans Mono")[{dropdown}]'
+bold = f'#text(weight: "bold")[{mono}]'
+compile_form(placements(mono, bold), "--ignore-system-fonts", "--pdf-standard", "2.0",
+             error="inconsistent font for shared dropdown")
+
+wide = dropdown[:-1] + ", width: 140pt)"
+narrow = dropdown[:-1] + ", width: 80pt)"
+styled = compile_form("#set text(size: 10pt)\n#set align(right)\n" + placements(wide, narrow))
+field = styled["/Fields"][0].get_object()
+assert field["/Q"] == 2 and " 10 Tf" in field["/DA"]
+rects = [ref.get_object()["/Rect"] for ref in field["/Kids"]]
+assert rects[0][2] - rects[0][0] > rects[1][2] - rects[1][0]
+
+# Page selection can skip the canonical placement. The first exported
+# widget determines the style, including when its dictionary is merged.
+partial = compile_form(
+    placements(dropdown, f"#align(right)[#text(size: 17pt)[{dropdown}]]"),
+    "--pages", "2",
+)
+field = partial["/Fields"][0].get_object()
+assert field["/Q"] == 2 and " 17 Tf" in field["/DA"]
 
 # Editable dropdowns may start outside /Opt. Every placement draws the
 # free text, but only the shared parent carries the current and reset values.

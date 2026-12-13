@@ -4,13 +4,12 @@ use krilla::page::Page;
 use krilla::surface::Surface;
 use krilla::tagging::{Artifact, ArtifactType, ContentTag, SpanTag};
 use typst_layout::PagedDocument;
-use typst_library::diag::{At, CollectCombinedResult, ExpectInternal, SourceResult};
+use typst_library::diag::{CollectCombinedResult, SourceResult};
 use typst_library::format::Complete;
 use typst_library::foundations::Smart;
 use typst_library::layout::{FrameParent, Point, Rect, Size};
 use typst_library::text::{Locale, TextItem};
 use typst_library::visualize::{Image, Shape};
-use typst_syntax::Span;
 
 use crate::PdfOptions;
 use crate::convert::{FrameContext, GlobalContext};
@@ -185,12 +184,12 @@ pub fn add_widget_annotations(
             let annot_id = annot.annotation_id;
             let action = annot.get_krilla_action(gc)?;
             let editing_appearance = annot.editing_appearance(gc)?;
-            let identifier = gc
-                .acro_form
-                .get_field_mut(annot.field_location)
-                .expect_internal("could not find field for location")
-                .at(Span::detached())?
-                .insert_annotation(page, annot, action, editing_appearance)?;
+            let identifier = gc.acro_form.insert_annotation(
+                page,
+                annot,
+                action,
+                editing_appearance,
+            )?;
             if let Some(annot_id) = annot_id {
                 gc.tags.annotations.init(annot_id, identifier);
             }
