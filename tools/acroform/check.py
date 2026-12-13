@@ -159,6 +159,29 @@ kids = parent.get_object()["/Kids"]
 assert len(kids) == 2
 assert all(kid.get_object().raw_get("/Parent") == parent for kid in kids)
 assert kids[0].get_object().raw_get("/P") != kids[1].get_object().raw_get("/P")
+
+
+# Physical widget pages must keep their logical labels, even if a page
+# number cannot be expressed as a positive signed 32-bit PDF /St offset.
+def check_labels(start, expected, *args):
+    source = (
+        '#set page(numbering: "§ 1")\n'
+        f'#counter(page).update({start})\n'
+        f'#form[{dropdown} #pagebreak() {dropdown} #pagebreak() {dropdown}]'
+    )
+    result = compile_form(source, *args)
+    pdf = result.indirect_reference.pdf
+    assert pdf.page_labels == expected, pdf.page_labels
+    widgets = result["/Fields"][0].get_object()["/Kids"]
+    assert [w.get_object().raw_get("/P") for w in widgets] == [
+        page.indirect_reference for page in pdf.pages
+    ]
+
+
+check_labels(0, ["§ 0", "§ 1", "§ 2"])
+check_labels(2147483646, ["§ 2147483646", "§ 2147483647", "§ 2147483648"])
+check_labels(4294967296, ["§ 4294967296", "§ 4294967298"], "--pages", "1,3")
+
 different = dropdown.replace("USD", "GBP")
 compile_form(f"#form[{dropdown} {different}]", error="inconsistent shared dropdown")
 ordinary = dropdown.replace(", pdf-shared: true", "")

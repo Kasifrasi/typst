@@ -22,9 +22,9 @@ impl PageLabelExt for PageLabel {
 
         let (prefix, system) = pat.pieces.first()?;
 
-        // If there is a suffix, we cannot use the common style optimization,
-        // since PDF does not provide a suffix field.
-        let style = if pat.suffix.is_empty() {
+        // PDF has no suffix field and Krilla writes /St as a positive i32.
+        // Omitting an unrepresentable offset would restart numbering at 1.
+        let style = if pat.suffix.is_empty() && (1..=i32::MAX as u64).contains(&number) {
             use codex::numeral_systems::NamedNumeralSystem as System;
             use krilla::page::NumberingStyle as Style;
             match system {
