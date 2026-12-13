@@ -153,11 +153,16 @@ empty = compile_form(
 assert len(empty["/DR"]["/Font"]) == 1
 for ref in empty["/Fields"]:
     assert ref.get_object()["/DA"].split()[0] in empty["/DR"]["/Font"]
-compile_form(
+# Static OpenType CFF1 is usable as an editing font even for a blank field.
+cff = compile_form(
     '#set text(font: "Libertinus Serif")\n#form[#form.textbox()]',
     "--ignore-system-fonts", "--pdf-standard", "2.0",
-    error="choose a standalone, static TrueType font that permits editable embedding",
 )
+font_key = cff["/Fields"][0].get_object()["/DA"].split()[0]
+font = cff["/DR"]["/Font"][font_key]
+cid = font["/DescendantFonts"][0].get_object()
+assert cid["/Subtype"] == "/CIDFontType0" and "LibertinusSerif" in font["/BaseFont"]
+assert cid["/FontDescriptor"]["/FontFile3"]["/Subtype"] == "/OpenType"
 
 compile_form('#form[#form.textbox(pdf-calculation-order: 1)]',
              error="pdf-calculation-order requires pdf-calculate")
@@ -199,6 +204,34 @@ kids = parent.get_object()["/Kids"]
 assert len(kids) == 2
 assert all(kid.get_object().raw_get("/Parent") == parent for kid in kids)
 assert kids[0].get_object().raw_get("/P") != kids[1].get_object().raw_get("/P")
+
+# The source uses Unicode code point order. The selected exports must follow
+# their labels through sorting in both the PDF dictionary and the drawing.
+places = 'options: (b: "Berlin", z: "Zürich", a: "Ägypten")'
+for locale, order in [(None, "bza"), ("de-DE", "abz"), ("sv-SE", "bza")]:
+    sort = f', pdf-sort-locale: "{locale}"' if locale else ""
+    listing = f'#form.choice({places}, multiple: true, value: ("z", "a"){sort})'
+    field = compile_form(f"#form[{listing}]")["/Fields"][0].get_object()
+    assert bool(field["/Ff"] & (1 << 19)) == bool(locale)
+    assert [key for key, label in field["/Opt"]] == list(order)
+    assert field["/V"] == field["/DV"] == [key for key in order if key != "b"]
+    assert field["/I"] == [i for i, key in enumerate(order) if key != "b"]
+    drawing = initial_text(field)
+    positions = [drawing.index(label) for key, label in field["/Opt"]]
+    assert positions == sorted(positions)
+
+sorted_choice = f'''#form.choice({places}, name: "place", value: "a",
+    pdf-shared: true, pdf-sort-locale: "de-DE")'''
+shared = compile_form(f"#form[{sorted_choice} #pagebreak() {sorted_choice}]")
+assert len(shared["/Fields"]) == 1
+field = shared["/Fields"][0].get_object()
+assert field["/V"] == field["/DV"] == "a"
+assert field["/Opt"][0] == ["a", "Ägypten"] and len(field["/Kids"]) == 2
+assert all("Ägypten" in initial_text(k.get_object()) for k in field["/Kids"])
+different_sort = sorted_choice.replace("de-DE", "sv-SE")
+compile_form(f"#form[{sorted_choice} {different_sort}]", error="inconsistent shared dropdown")
+compile_form("#form[" + sorted_choice.replace("de-DE", "bad tag") + "]",
+             error="invalid pdf-sort-locale")
 
 
 # Physical widget pages must keep their logical labels, even if a page

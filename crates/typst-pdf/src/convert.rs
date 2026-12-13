@@ -484,6 +484,10 @@ fn finish(document: Document, gc: GlobalContext) -> SourceResult<Vec<u8>> {
             | KrillaError::InvalidFieldName(_)
             | KrillaError::EmptyFieldGroup(_)
             | KrillaError::InvalidFieldDefaults(_)
+            | KrillaError::UnsupportedRequirement(_)
+            | KrillaError::InvalidRequirement(_)
+            | KrillaError::InvalidImportData(_)
+            | KrillaError::InvalidSubmitForm(_)
             | KrillaError::InvalidScriptArgument(_)
             | KrillaError::UnknownActionField(_)
             | KrillaError::InvalidAnnotationTag { .. }
@@ -496,7 +500,7 @@ fn finish(document: Document, gc: GlobalContext) -> SourceResult<Vec<u8>> {
                     bail!(
                         span, "failed to process {} for PDF form editing ({err})",
                         display_font(gc.fonts_backward.get(&f));
-                        hint: "choose a standalone, static TrueType font that permits editable embedding";
+                        hint: "choose a supported font that permits editable embedding";
                         hint: "try setting `text(font: \"DejaVu Sans Mono\")` on the form field";
                     );
                 }
@@ -858,6 +862,15 @@ fn convert_validation_error(
         }
         ValidationError::ContainsDocumentActions => {
             error!(Span::detached(), "{prefix} document event actions are not allowed")
+        }
+        ValidationError::ContainsDocumentRequirements => {
+            error!(Span::detached(), "{prefix} document requirements are not allowed")
+        }
+        ValidationError::ContainsTemplateActions => {
+            error!(
+                Span::detached(),
+                "{prefix} event actions on page templates are not allowed"
+            )
         }
         ValidationError::ContainsPageActions(index) => {
             error!(

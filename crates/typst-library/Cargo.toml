@@ -34,6 +34,7 @@ glidesort = { workspace = true }
 hayagriva = { workspace = true }
 hayro-syntax = { workspace = true }
 icu_collator = { workspace = true }
+icu_locale_core = { workspace = true }
 icu_properties = { workspace = true }
 image = { workspace = true }
 indexmap = { workspace = true }

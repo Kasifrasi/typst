@@ -29,6 +29,11 @@ tool=tools/acroform
   rectangle and initial drawing. Use `pdf-editable: true` for free entry.
   Duplicate options are rejected. The availability of free typing depends
   on the viewer.
+- Use `pdf-sort-locale: "de-DE"` on a dropdown or listbox for German
+  alphabetical order. For example, German places Ä before Z and Swedish
+  (`"sv-SE"`) places Ä after Z. Sorting uses display labels, preserves export
+  values and keeps equal labels in source order. The default is source order.
+  Supply the same locale on every placement of a shared dropdown.
 - Set `pdf-auto-size: true` to request automatic editing size in /DA. Typst
   still draws the initial content at the specified size. Disable scrolling
   with `pdf-scrollable: false` on textboxes. Set `pdf-spellcheck: false` on

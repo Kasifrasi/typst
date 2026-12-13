@@ -19,14 +19,14 @@ use typst_library::layout::{
 };
 use typst_library::math::EquationElem;
 use typst_library::model::{
-    ArtifactElem, ArtifactKind, Attribution, BibliographyElem, ChoiceOptions, CiteElem,
-    CiteGroup, CslIndentElem, CslLightElem, Destination, DirectLinkElem, DividerElem,
-    EmphElem, EnumElem, FigureCaption, FigureElem, FootnoteElem, FootnoteEntry,
-    FormButton, FormCheckbox, FormChoice, FormElem, FormLabel, FormRadioButton,
-    FormRadioGroup, FormSignature, FormTextbox, FormWidget, HeadingElem, LinkElem,
-    LinkMarker, ListElem, OutlineElem, OutlineEntry, OutlineNode, ParElem, ParbreakElem,
-    PdfMarkerTag, QuoteElem, RefElem, StrongElem, TableCell, TableElem, TermsElem,
-    TextboxKind, TitleElem, Works, assert_not_inside_form_field,
+    ArtifactElem, ArtifactKind, Attribution, BibliographyElem, CiteElem, CiteGroup,
+    CslIndentElem, CslLightElem, Destination, DirectLinkElem, DividerElem, EmphElem,
+    EnumElem, FigureCaption, FigureElem, FootnoteElem, FootnoteEntry, FormButton,
+    FormCheckbox, FormChoice, FormElem, FormLabel, FormRadioButton, FormRadioGroup,
+    FormSignature, FormTextbox, FormWidget, HeadingElem, LinkElem, LinkMarker, ListElem,
+    OutlineElem, OutlineEntry, OutlineNode, ParElem, ParbreakElem, PdfMarkerTag,
+    QuoteElem, RefElem, StrongElem, TableCell, TableElem, TermsElem, TextboxKind,
+    TitleElem, Works, assert_not_inside_form_field,
 };
 use typst_library::text::{
     DecoLine, Decoration, HighlightElem, ItalicToggle, LinebreakElem, LocalName,
@@ -776,7 +776,17 @@ const FORM_WIDGET_RULE: ShowFn<FormWidget> = |elem, _, styles| {
         let value = choice_field.value_indices.clone().unwrap_or_default();
         let multiple = choice_field.multiple.get(styles);
         if multiple {
-            listbox_widget_rule(value, options, choice_field.disabled.get(styles), span)
+            // Preserve source indices so the selection follows the labels.
+            let mut rows: Vec<_> = options
+                .0
+                .iter()
+                .map(|option| option.display_or_mapping_name())
+                .enumerate()
+                .collect();
+            if let Some(compare) = choice_field.pdf_sorter(styles)? {
+                rows.sort_by(|(_, a), (_, b)| compare(a, b));
+            }
+            listbox_widget_rule(value, rows, choice_field.disabled.get(styles), span)
         } else {
             let value = value
                 .first()
@@ -926,15 +936,14 @@ fn textbox_widget_rule(
 
 fn listbox_widget_rule(
     value: EcoVec<usize>,
-    options: &ChoiceOptions,
+    rows: Vec<(usize, EcoString)>,
     disabled: bool,
     span: Span,
 ) -> Content {
     let inset_x = Some(Em::new(0.35).into());
     let inset_y = Some(Em::new(0.5).into());
     let inset = Sides::new(inset_x, inset_y, inset_x, inset_y);
-    let children = options.0.iter().enumerate().map(|(i, option)| {
-        let name = option.display_or_mapping_name();
+    let children = rows.into_iter().map(|(i, name)| {
         let selected = value.contains(&i);
         let fill = selected.then_some(FormChoice::listbox_selected_paint(disabled));
 

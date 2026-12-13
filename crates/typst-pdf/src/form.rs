@@ -265,8 +265,9 @@ impl Field {
                 })
                 .collect();
 
+            let sorter = choice_field.pdf_sorter(styles)?;
             let krilla_field = if multiple {
-                kf::FormField::listbox(partial_name)
+                let mut krilla_field = kf::FormField::listbox(partial_name)
                     .with_action_keystroke(keystroke)
                     .with_action_validate(validate)
                     .with_action_format(format)
@@ -278,8 +279,11 @@ impl Field {
                     .with_options(options)
                     .with_multiple_options(true)
                     .with_required(required)
-                    .with_read_only(read_only)
-                    .into()
+                    .with_read_only(read_only);
+                if let Some(compare) = sorter {
+                    krilla_field.set_sort_by(compare);
+                }
+                krilla_field.into()
             } else {
                 let value = value.first().copied();
                 let mut krilla_field = kf::FormField::combobox(partial_name)
@@ -296,6 +300,9 @@ impl Field {
                     .with_options(options)
                     .with_required(required)
                     .with_read_only(read_only);
+                if let Some(compare) = sorter {
+                    krilla_field.set_sort_by(compare);
+                }
                 if editable
                     && value.is_none()
                     && let Some(custom) = choice_field.value.get_ref(styles).0.first()
@@ -641,7 +648,7 @@ fn editing_appearance(
         let Some(font) = &text.font else {
             bail!(
                 span, "no font available for PDF 2.0 form editing";
-                hint: "choose a standalone, static TrueType font that permits editable embedding";
+                hint: "choose a supported font that permits editable embedding";
             );
         };
         let font = crate::text::convert_font(gc, font.clone())?;
@@ -1046,7 +1053,10 @@ impl AcroForm {
                         bail!(field.span(), "pdf-shared requires a dropdown");
                     }
                     let settings = (
-                        choice.options.get_cloned(styles),
+                        (
+                            choice.options.get_cloned(styles),
+                            choice.pdf_sort_locale.get_cloned(styles),
+                        ),
                         choice.value.get_cloned(styles),
                         choice.pdf_editable.get(styles),
                         choice.disabled.get(styles),

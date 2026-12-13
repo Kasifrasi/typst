@@ -304,6 +304,7 @@ f8d94518187d46372275fdab82092b1b form-counter-same-widget
 21785c81271aefa83eb298ecb5b7d3f7 form-hide
 070915bc2b12c11a4223e85e46fc547a form-multiple
 a0ce448fcdfa4240adaa233367cbb3e8 form-partial-field-names
+8a3714efe380ee210e83da50560e332f form-pdf-2_0-cff-editing-font
 a1a5870e032838604c1905651a3aff48 form-place-circle-on-textbox
 382769c787e560e77a25ae17ce7a15ba form-radio
 795708cc0935981506c478c656417689 form-radio-group-non-latin-values

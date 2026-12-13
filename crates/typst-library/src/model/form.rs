@@ -1,7 +1,10 @@
+use std::cmp::Ordering;
 use std::sync::Arc;
 
 use comemo::Track;
 use ecow::{EcoString, EcoVec, eco_format, eco_vec};
+use icu_collator::Collator;
+use icu_locale_core::Locale;
 use rustc_hash::FxHashMap;
 use typst_macros::{Cast, cast};
 use typst_syntax::{LooselySpanned, Span};
@@ -1195,6 +1198,12 @@ pub struct FormChoice {
     /// a listed value.
     pub pdf_editable: bool,
 
+    /// Sort the displayed options in paged output using this locale, for
+    /// example `{"de-DE"}` or `{"sv-SE"}`. By default, options keep their
+    /// source order. Equal labels retain their relative order. Sorting does
+    /// not change the export values or the selected options.
+    pub pdf_sort_locale: Option<EcoString>,
+
     /// Share a PDF dropdown value between placements with the same explicit
     /// name in this form. Enable this on every placement. Options, selection,
     /// editability, flags, and PDF actions must agree. The first
@@ -1312,6 +1321,26 @@ impl FormChoice {
 }
 
 impl Packed<FormChoice> {
+    /// Use the same collation for the initial list drawing and PDF option array.
+    pub fn pdf_sorter(
+        &self,
+        styles: StyleChain,
+    ) -> SourceResult<Option<impl Fn(&str, &str) -> Ordering + use<>>> {
+        let Some(tag) = self.pdf_sort_locale.get_ref(styles) else {
+            return Ok(None);
+        };
+        let Ok(locale) = tag.parse::<Locale>() else {
+            bail!(
+                self.span(), "invalid pdf-sort-locale `{tag}`";
+                hint: "use a locale identifier such as `de-DE`";
+            );
+        };
+        let Ok(collator) = Collator::try_new(locale.into(), Default::default()) else {
+            bail!(self.span(), "could not sort options for locale `{tag}`");
+        };
+        Ok(Some(move |a: &str, b: &str| collator.compare(a, b)))
+    }
+
     fn resolve_value(&self, styles: StyleChain) -> SourceResult<EcoVec<usize>> {
         let span = self.span();
 

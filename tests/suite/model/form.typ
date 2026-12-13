@@ -259,13 +259,10 @@
 // Error: 2-15 cannot be constructed manually
 #form.widget()
 
---- form-pdf-2_0-unsupported-editing-font pdf ---
+--- form-pdf-2_0-cff-editing-font pdf ---
 #set pdf(standard: "2.0")
 #set text(font: "Libertinus Serif")
 #form[
-  // Error: 4-18 failed to process font `"Libertinus Serif"` for PDF form editing (full embedding requires a standalone, static TrueType font)
-  // Hint: 4-18 choose a standalone, static TrueType font that permits editable embedding
-  // Hint: 4-18 try setting `text(font: "DejaVu Sans Mono")` on the form field
   #form.textbox()
 ]
 

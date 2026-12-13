@@ -66,6 +66,7 @@ hayro-syntax = { git = "https://github.com/LaurenzV/hayro", rev = "a728f7cb6826c
 heck = "0.5"
 hypher = "0.1.8"
 icu_collator = { version = "2.3.1" }
+icu_locale_core = { version = "2.3.0" }
 icu_properties = { version = "2.2.0", features = ["serde"] }
 icu_provider = { version = "2.2.0", features = ["sync"] }
 icu_provider_blob = "2.2.0"
@@ -75,8 +76,8 @@ indexmap = { version = "2", features = ["serde", "rayon"] }
 infer = { version = "0.19.0", default-features = false }
 itoa = "1"
 kamadak-exif = "0.6"
-krilla = { git = "https://github.com/Kasifrasi/krilla", rev = "c5a68cf4f8c37729dbb493888486905406d26661", default-features = false, features = ["raster-images", "comemo", "rayon", "pdf"] }
-krilla-svg = { git = "https://github.com/Kasifrasi/krilla", rev = "c5a68cf4f8c37729dbb493888486905406d26661" }
+krilla = { git = "https://github.com/Kasifrasi/krilla", rev = "96cc140d800f7a07d5ffdc73a54797e35b5e290e", default-features = false, features = ["raster-images", "comemo", "rayon", "pdf"] }
+krilla-svg = { git = "https://github.com/Kasifrasi/krilla", rev = "96cc140d800f7a07d5ffdc73a54797e35b5e290e" }
 kurbo = "0.13"
 libfuzzer-sys = "0.4"
 libm = "0.2.11"
