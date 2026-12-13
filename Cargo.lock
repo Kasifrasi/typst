@@ -1613,7 +1613,7 @@ dependencies = [
 [[package]]
 name = "krilla"
 version = "0.8.2"
-source = "git+https://github.com/Kasifrasi/krilla?rev=576b6c918c327ee94a828717e21169a3ba2f69ad#576b6c918c327ee94a828717e21169a3ba2f69ad"
+source = "git+https://github.com/Kasifrasi/krilla?rev=18d0131b76d4bf06b4cd0a39a7adb14824d3bd70#18d0131b76d4bf06b4cd0a39a7adb14824d3bd70"
 dependencies = [
  "base64 0.23.1",
  "bumpalo",
@@ -1647,7 +1647,7 @@ dependencies = [
 [[package]]
 name = "krilla-svg"
 version = "0.8.1"
-source = "git+https://github.com/Kasifrasi/krilla?rev=576b6c918c327ee94a828717e21169a3ba2f69ad#576b6c918c327ee94a828717e21169a3ba2f69ad"
+source = "git+https://github.com/Kasifrasi/krilla?rev=18d0131b76d4bf06b4cd0a39a7adb14824d3bd70#18d0131b76d4bf06b4cd0a39a7adb14824d3bd70"
 dependencies = [
  "flate2",
  "krilla",

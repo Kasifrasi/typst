@@ -147,4 +147,41 @@ different = dropdown.replace("USD", "GBP")
 compile_form(f"#form[{dropdown} {different}]", error="inconsistent shared dropdown")
 ordinary = dropdown.replace(", pdf-shared: true", "")
 compile_form(f"#form[{ordinary} {ordinary}]", error="two distinct form fields")
+
+# Editable dropdowns may start outside /Opt. Every placement draws the
+# free text, but only the shared parent carries the current and reset values.
+currency = Path(__file__).with_name("currency.typ").read_text(encoding="utf-8")
+custom = compile_form(currency)
+choices = [ref for ref in custom["/Fields"] if ref.get_object()["/FT"] == "/Ch"]
+assert len(choices) == 1
+parent = choices[0]
+field = parent.get_object()
+assert field["/Ff"] & (1 << 18)
+assert field["/V"] == field["/DV"] == "MZN"
+assert field["/Opt"] == ["EUR", "USD"] and "/I" not in field
+assert len(field["/Kids"]) == 2
+for kid in field["/Kids"]:
+    widget = kid.get_object()
+    assert widget.raw_get("/Parent") == parent
+    assert not {"/V", "/DV", "/Opt", "/T", "/I"}.intersection(widget)
+    assert "MZN" in initial_text(widget)
+
+editable = dropdown[:-1] + ', pdf-editable: true, value: "MZN")'
+other = editable.replace("MZN", "CAD")
+compile_form(f"#form[{editable} {other}]", error="inconsistent shared dropdown")
+compile_form(f"#form[{editable}]", "--features", "html", "--format", "html",
+             error="unknown value")
+compile_form('#form[#form.choice(options: ("EUR",), value: "MZN")]',
+             error="unknown value")
+compile_form('#form[#form.choice(options: ("EUR",), pdf-editable: true, value: ("MZN", "CAD"))]',
+             error="field cannot have more than one value")
+compile_form(f'#form[{editable.replace("USD", "EUR")}]', error="duplicate option")
+for value, display in [("EUR", "Euro"), ("São Tomé", "São Tomé")]:
+    source = f'''#form[#form.choice(
+      options: ("EUR": "Euro"), pdf-editable: true, value: "{value}",
+    )]'''
+    choice = compile_form(source)["/Fields"][0].get_object()
+    assert choice["/V"] == choice["/DV"] == value
+    assert display in initial_text(choice)
+    assert choice["/Opt"] == [["EUR", "Euro"]]
 print("AcroForm export checks passed")

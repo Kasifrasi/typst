@@ -15,7 +15,7 @@ use crate::engine::Engine;
 use crate::foundations::{
     Args, Array, Construct, Content, Context, Dict, FromValue, IntoValue, Label,
     NativeElement, OneOrMultiple, Packed, Repr, Selector, ShowSet, Smart, StyleChain,
-    Styles, Synthesize, Value, dict, elem, scope,
+    Styles, Synthesize, Target, TargetElem, Value, dict, elem, scope,
 };
 use crate::introspection::{
     Counter, CounterKey, Introspector, Location, QueryIntrospection,
@@ -1147,7 +1147,12 @@ pub enum TextboxKind {
 /// rule.
 #[elem(name = "choice", since = "unreleased", Locatable, Tagged, Synthesize, ShowSet)]
 pub struct FormChoice {
-    /// Allow entering a custom value in a PDF dropdown.
+    /// Allow entering a custom value in a PDF dropdown. In paged output,
+    /// `value` may also be a string outside `options`. The PDF reader can
+    /// reset the field to that text without adding it to the option list.
+    /// Some readers only display listed options. Include the initial value
+    /// in `options` for compatibility with these readers. HTML still requires
+    /// a listed value.
     pub pdf_editable: bool,
 
     /// Share a PDF dropdown value between placements with the same explicit
@@ -1215,7 +1220,8 @@ pub struct FormChoice {
     /// The default value of this field.
     ///
     /// Can be an array of strings if @form.choice.multiple[`multiple`] is
-    /// `{true}`. All entries must be present in @form.choice.options[`options`].
+    /// `{true}`. All entries must be present in @form.choice.options[`options`],
+    /// except for a single custom value with `pdf-editable` in paged output.
     pub value: OneOrMultiple<EcoString>,
 
     /// Whether it is mandatory to fill out this field (i.e., it cannot be
@@ -1244,6 +1250,7 @@ pub struct FormChoice {
 
     /// The selected @form.choice.value[`values`] of this field,
     /// but represented as indices of @form.choice.options[`options`].
+    /// A custom dropdown value has no index.
     #[internal]
     #[synthesized]
     pub value_indices: EcoVec<usize>,
@@ -1283,6 +1290,15 @@ impl Packed<FormChoice> {
                 hint: "set `multiple` to `true` or set only a single value for this field";
             )
         }
+        if let [text] = value.as_slice()
+            && !seen_options.contains_key(text.as_str())
+            && self.pdf_editable.get(styles)
+            && !self.multiple.get(styles)
+            && styles.get(TargetElem::target) == Target::Paged
+        {
+            return Ok(eco_vec![]);
+        }
+
         value.iter().map(|v| {
             seen_options.get(v.as_str()).copied().ok_or_else(||{
                 eco_vec![error!(

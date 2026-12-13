@@ -244,7 +244,7 @@ impl Field {
                     .into()
             } else {
                 let value = value.first().copied();
-                let krilla_field = kf::FormField::combobox(partial_name)
+                let mut krilla_field = kf::FormField::combobox(partial_name)
                     .with_edit(editable)
                     .with_location(Some(span.into_raw()))
                     .with_alt_name(get_alt_name()?)
@@ -253,6 +253,13 @@ impl Field {
                     .with_options(options)
                     .with_required(required)
                     .with_read_only(read_only);
+                if editable
+                    && value.is_none()
+                    && let Some(custom) = choice_field.value.get_ref(styles).0.first()
+                {
+                    krilla_field.set_custom_value(Some(custom.to_string()));
+                    krilla_field.set_custom_default_value(Some(custom.to_string()));
+                }
                 krilla_field.into()
             };
 
@@ -857,7 +864,7 @@ impl AcroForm {
                     }
                     let settings = (
                         choice.options.get_cloned(styles),
-                        choice.value_indices.clone(),
+                        choice.value.get_cloned(styles),
                         choice.pdf_editable.get(styles),
                         choice.disabled.get(styles),
                         choice.required.get(styles),

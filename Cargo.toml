@@ -75,8 +75,8 @@ indexmap = { version = "2", features = ["serde", "rayon"] }
 infer = { version = "0.19.0", default-features = false }
 itoa = "1"
 kamadak-exif = "0.6"
-krilla = { git = "https://github.com/Kasifrasi/krilla", rev = "576b6c918c327ee94a828717e21169a3ba2f69ad", default-features = false, features = ["raster-images", "comemo", "rayon", "pdf"] }
-krilla-svg = { git = "https://github.com/Kasifrasi/krilla", rev = "576b6c918c327ee94a828717e21169a3ba2f69ad" }
+krilla = { git = "https://github.com/Kasifrasi/krilla", rev = "18d0131b76d4bf06b4cd0a39a7adb14824d3bd70", default-features = false, features = ["raster-images", "comemo", "rayon", "pdf"] }
+krilla-svg = { git = "https://github.com/Kasifrasi/krilla", rev = "18d0131b76d4bf06b4cd0a39a7adb14824d3bd70" }
 kurbo = "0.13"
 libfuzzer-sys = "0.4"
 libm = "0.2.11"

@@ -783,6 +783,8 @@ const FORM_WIDGET_RULE: ShowFn<FormWidget> = |elem, _, styles| {
                 .and_then(|&index| {
                     options.0.get(index).map(|opt| opt.display_or_mapping_name())
                 })
+                // Free text in an editable dropdown has no option index.
+                .or_else(|| choice_field.value.get_ref(styles).0.first().cloned())
                 .unwrap_or_default();
 
             // dropdown's appearance is very similar to a textbox
