@@ -70,6 +70,22 @@ compile_form(
     error="exceeds the number of fixed-width cells",
 )
 
+# An SVG label must stay searchable when a form is exported. Do not
+# confuse the image's alternate text with its actual PDF text operators.
+label = compile_form('''#set text(font: "Libertinus Serif")
+#form[
+  #form.label(<qty>)[
+    #image(bytes(```
+      <svg width="100" height="22" xmlns="http://www.w3.org/2000/svg">
+        <text x="0" y="16">Quantity</text>
+      </svg>
+    ```.text), alt: "Item count")
+  ]
+  #form.textbox(name: "qty", value: "2") <qty>
+]
+''', "--ignore-system-fonts")
+assert "Quantity" in label.indirect_reference.pdf.pages[0].extract_text()
+
 plain = compile_form('#form[#form.textbox(name: "plain")]')
 assert "/CO" not in plain and "/AA" not in plain["/Fields"][0].get_object()
 ordered = compile_form('''#form[

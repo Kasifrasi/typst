@@ -64,7 +64,7 @@ pub(crate) fn handle_image(
         ImageKind::Svg(svg) => {
             if let Some(size) = size.to_krilla() {
                 surface.draw_svg(
-                    &convert_svg(svg).at(span)?,
+                    svg.tree(),
                     size,
                     SvgSettings { embed_text: true, ..Default::default() },
                 );
@@ -221,20 +221,6 @@ fn convert_pdf(pdf: &PdfImage) -> Result<PdfDocument, String> {
     let pdf = krilla::pdf::Pdf::new(bytes)
         .map_err(|e| format!("failed to embed PDF ({e:?})"))?;
     Ok(PdfDocument::new(Arc::new(pdf)))
-}
-
-// Bridge the two usvg versions using Typst's resolved tree. Never allow the
-// second parser to load files outside Typst's World.
-#[comemo::memoize]
-fn convert_svg(
-    svg: &typst_library::visualize::SvgImage,
-) -> Result<krilla_svg::usvg::Tree, String> {
-    use krilla_svg::usvg;
-    let xml = svg.tree().to_string(&Default::default());
-    let mut resolvers = usvg::Resolvers::default();
-    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
-    usvg::Tree::from_str(&xml, &usvg::Options::default(), &resolvers)
-        .map_err(|e| format!("failed to embed SVG ({e})"))
 }
 
 fn exif_transform(image: &RasterImage, size: Size) -> (Transform, Size) {

@@ -251,7 +251,9 @@ fn draw_svg_glyph(font: &FontInstance, glyph_id: GlyphId) -> Option<GlyphFrameIt
     let xml = str::from_utf8(data).ok()?;
     let document = roxmltree::Document::parse(xml).ok()?;
     let opts = usvg::Options::default();
-    let tree = usvg::Tree::from_xmltree(&document, &opts).ok()?;
+    let mut resolvers = usvg::Resolvers::default();
+    resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+    let tree = usvg::Tree::from_xmltree(&document, &opts, &resolvers).ok()?;
     let mut data = tree.to_string(&usvg::WriteOptions {
         indent: usvg::Indent::None,
         attributes_indent: usvg::Indent::None,
@@ -269,7 +271,7 @@ fn draw_svg_glyph(font: &FontInstance, glyph_id: GlyphId) -> Option<GlyphFrameIt
     // the bounding box is moved into the origin (0, 0) to make it fully fit
     // into the view port defined by `viewBox="0 0 width height"`, like a
     // conventional SVG.
-    let bbox = tree.root().bounding_box();
+    let bbox = tree.root().bounding_box()?;
     let view_box = Rect::new(
         Point::new(Abs::pt(bbox.left() as f64), Abs::pt(bbox.top() as f64)),
         Point::new(Abs::pt(bbox.right() as f64), Abs::pt(bbox.bottom() as f64)),
