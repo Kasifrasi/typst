@@ -76,7 +76,8 @@ pub fn convert(
         anchors,
         &page_index_converter,
     );
-    let acro_form = AcroForm::collect_from_document(typst_document)?;
+    let acro_form =
+        AcroForm::collect_from_document(typst_document, &page_index_converter)?;
 
     let mut gc = GlobalContext::new(
         typst_document,

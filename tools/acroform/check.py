@@ -151,6 +151,33 @@ compile_form('#form[#form.textbox(pdf-calculation-order: 1)]',
 compile_form('#form[#form.choice(options: ("x",), multiple: true, pdf-editable: true)]',
              error="pdf-editable requires a dropdown")
 
+for name in ("", ".x", "x.", "x..y"):
+    message = compile_form(f'#form[#form.textbox(name: "{name}")]',
+                           error="has an empty component")
+    assert f'"{name}"' in message and "<stdin>:1:" in message
+
+# Only the labelled radio is selected even if its sibling exports the same text.
+radio = '''#form[#form.radio-group(selected: <second>)[
+    #form.radio(value: "same") <first>
+    #form.radio(value: "same") <second>
+]]'''
+group = compile_form(radio)["/Fields"][0].get_object()
+assert group["/V"] == group["/DV"] == "/same"
+assert [ref.get_object()["/AS"] for ref in group["/Kids"]] == ["/Off", "/same"]
+assert not group["/Ff"] & (1 << 25)
+compile_form(radio.replace("same", "Off", 1), error="PDF reserves the radio button value")
+
+# A group can span pages. Never point to an option omitted by --pages.
+split_radio = (
+    '#set page(width: 8cm, height: 6cm, margin: 1cm)\n'
+    '#form[#form.radio-group(selected: <first>)[#form.radio(value: "foo") <first>\n\n'
+    + 'row\n\n' * 6 + '#form.radio(value: "bar") <second>]]'
+)
+for page, expected in (("1", "/foo"), ("2", "/Off")):
+    group = compile_form(split_radio, "--ignore-system-fonts", "--pages", page)
+    field = group["/Fields"][0].get_object()
+    assert field["/V"] == field["/DV"] == field["/AS"] == expected
+
 dropdown = '#form.choice(name: "currency", options: ("EUR", "USD"), pdf-shared: true)'
 shared = compile_form(f"#form[{dropdown} #pagebreak() {dropdown}]")
 assert len(shared["/Fields"]) == 1
@@ -329,4 +356,29 @@ field = sizes["/Fields"][0].get_object()
 assert float(field["/DA"].split()[1]) == 0
 assert all("EUR" in initial_text(k.get_object()) for k in field["/Kids"])
 assert len({k.get_object()["/AP"]["/N"].get_data() for k in field["/Kids"]}) == 2
+
+# Partial export keeps fields referenced from calculations, even when
+# their widgets are omitted. Their editing font must still be valid.
+partial = embedded + '''#form[
+  #align(right)[#form.choice(
+    name: "rate", options: ("1", "2"), value: "3", pdf-editable: true,
+    pdf-auto-size: true, pdf-calculate: "event.value = '3';",
+  )]
+  #text(size: 13pt)[#form.textbox(name: "factor", value: "2")]
+  #pagebreak()
+  #form.textbox(name: "total", value: "6",
+    pdf-calculate: "event.value = this.getField('rate').value * this.getField('factor').value;")
+]'''
+for profile in ("1.7", "2.0", "a-4"):
+    part = compile_form(partial, "--ignore-system-fonts", "--pages", "2",
+                        "--pdf-standard", profile)
+    rate, factor, total = part["/Fields"]
+    assert list(part["/CO"]) == [rate, total]
+    for ref, size in [(rate, "0"), (factor, "13")]:
+        hidden = ref.get_object()
+        assert "/Subtype" not in hidden and not hidden.get("/Kids")
+        font, points = hidden["/DA"].split()[:2]
+        assert font in part["/DR"]["/Font"] and points == size
+    assert rate.get_object()["/Q"] == 2
+    assert rate.get_object()["/V"] == "3"
 print("AcroForm export checks passed")

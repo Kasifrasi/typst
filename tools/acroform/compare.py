@@ -90,6 +90,8 @@ def inspect(data, require_page, upgrade=False):
             if require_page or "/P" in obj:
                 assert obj.raw_get("/P") == page.indirect_reference, f"wrong page at {path}"
             keys = ("/Rect", "/F", "/AS", "/H", "/StructParent", "/A")
+            if not upgrade:
+                keys += ("/BS",)
             props = {key: obj[key] for key in keys if key in obj}
             actions = obj.get("/AA", {})
             props["/AA"] = {

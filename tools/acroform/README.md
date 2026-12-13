@@ -76,3 +76,13 @@ new widgets. It allows dropping redundant list indices for an empty
 selection or a uniquely specified single value. Missing rollover and
 down states in the old file must match their normal drawings in the new
 file. Use the default comparison for subsequent changes.
+
+## Exporting selected pages
+
+A page range filters visible widgets. A calculation on a selected page may
+still depend on a field from an omitted page. The PDF retains the field
+tree, values, editing styles and actions for those dependencies. Never use
+page selection to remove sensitive values. A shared dropdown uses the
+first exported placement's style. If the selected radio is excluded, the
+remaining options start unselected. Distinct buttons may share an export
+name while only the labelled selection has an active appearance.

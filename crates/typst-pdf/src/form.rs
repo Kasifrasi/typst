@@ -27,16 +27,17 @@ use typst_library::foundations::{
     Content, IntoValue, NativeElement, Repr, Smart, StyleChain,
 };
 use typst_library::introspection::{Introspector, Location};
-use typst_library::layout::{Abs, FixedAlignment, Frame, Sides, Transform};
+use typst_library::layout::{Abs, FixedAlignment, Frame, FrameItem, Sides, Transform};
 use typst_library::model::{
     ContentType, FieldAppearanceKind, FieldWidget, FontType, FormButton, FormCheckbox,
     FormChoice, FormElem, FormLabel, FormRadioGroup, FormSignature, FormTextbox,
-    HttpMethod, TextboxKind, WidgetAction, form_fields_selector, gen_field_name,
+    HttpMethod, TextboxKind, VariableText, WidgetAction, form_fields_selector,
+    gen_field_name,
 };
 use typst_library::visualize::Paint;
 use typst_syntax::Span;
 
-use crate::convert::{FrameContext, GlobalContext, handle_frame};
+use crate::convert::{FrameContext, GlobalContext, PageIndexConverter, handle_frame};
 use crate::tags::{self, AnnotationId};
 use crate::util::{RectExt, bounding_box};
 
@@ -51,11 +52,13 @@ pub(crate) struct Field {
     krilla_field: kf::FieldKind,
     calculation_order: Option<u32>,
     auto_size: bool,
+    has_editing_style: bool,
 }
 
 impl Field {
     pub(crate) fn new(
         document: &PagedDocument,
+        pages: &PageIndexConverter,
         field: Content,
         name_generator: impl FnOnce() -> EcoString,
     ) -> SourceResult<Self> {
@@ -146,8 +149,16 @@ impl Field {
             let name = radio_group.name.get_cloned(styles).unwrap_or_else(name_generator);
             let partial_name = name.rsplit('.').next().unwrap().to_string();
 
+            let introspector = document.introspector();
             let selected = radio_group
-                .resolve_selected_late(document.introspector().as_ref())?
+                .resolve_selected_late(introspector.as_ref())?
+                // A page selection can omit the checked button while leaving
+                // siblings in the PDF. Neither /V nor /DV may name a missing state.
+                .filter(|button| {
+                    introspector
+                        .page(button.location().unwrap())
+                        .is_none_or(|page| pages.pdf_page_index(page.get() - 1).is_some())
+                })
                 .map(|button| {
                     button
                         .resolved_value
@@ -310,13 +321,40 @@ impl Field {
             panic_internal("unknown field type").at(field.span())?
         };
 
+        if name.split('.').any(str::is_empty) {
+            bail!(
+                span, "PDF form field name `{}` has an empty component", name.repr();
+                hint: "use non-empty names between periods and at both ends";
+            );
+        }
+
         Ok(Self {
             name,
             span,
             krilla_field,
             calculation_order,
             auto_size,
+            has_editing_style: false,
         })
+    }
+
+    fn set_editing_style(&mut self, ap: VariableAppearance, alignment: TextAlignment) {
+        match &mut self.krilla_field {
+            kf::FieldKind::Text(field) => {
+                field.set_appearance(ap);
+                field.set_text_alignment(alignment);
+            }
+            kf::FieldKind::ListBox(field) => {
+                field.set_appearance(ap);
+                field.set_text_alignment(alignment);
+            }
+            kf::FieldKind::ComboBox(field) => {
+                field.set_appearance(ap);
+                field.set_text_alignment(alignment);
+            }
+            _ => return,
+        }
+        self.has_editing_style = true;
     }
 
     fn insert_annotation(
@@ -327,6 +365,11 @@ impl Field {
         editing_appearance: Option<VariableAppearance>,
     ) -> SourceResult<Identifier> {
         let span = annotation.span;
+        if let (Some(ap), Some(alignment)) =
+            (editing_appearance, annotation.get_krilla_text_alignment())
+        {
+            self.set_editing_style(ap, alignment);
+        }
         let identifier = match &mut self.krilla_field {
             kf::FieldKind::PushButton(form_field) => {
                 let body = annotation
@@ -362,13 +405,27 @@ impl Field {
                     .expect_internal("radio button has no value")
                     .at(span)?
                     .to_string();
-                let (body_off, body_on) = annotation
-                    .appearance
-                    .dual()
-                    .expect_internal("radio button does not have dual appearance")
-                    .at(span)?;
+                if value == "Off" {
+                    bail!(
+                        span, "PDF reserves the radio button value `\"Off\"`";
+                        hint: "choose a different value or use `auto`";
+                    );
+                }
+                // Selection is by label. Siblings can share an export value.
+                let FieldAppearanceKind::Dual { active, body_off, body_on } =
+                    annotation.appearance
+                else {
+                    return panic_internal("radio button does not have dual appearance")
+                        .at(span);
+                };
                 let widget = form_field
-                    .new_widget(annotation.bbox, value, body_off.normal, body_on.normal)
+                    .new_widget_with_selected(
+                        annotation.bbox,
+                        active,
+                        value,
+                        body_off.normal,
+                        body_on.normal,
+                    )
                     .with_off_rollover_appearance(body_off.hover)
                     .with_off_down_appearance(body_off.down)
                     .with_on_rollover_appearance(body_on.hover)
@@ -377,12 +434,6 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::Text(form_field) => {
-                if let Some(ap) = editing_appearance {
-                    form_field.set_appearance(ap);
-                }
-                if let Some(alignment) = annotation.get_krilla_text_alignment() {
-                    form_field.set_text_alignment(alignment);
-                }
                 let body = annotation
                     .appearance
                     .single()
@@ -393,12 +444,6 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::ListBox(form_field) => {
-                if let Some(ap) = editing_appearance {
-                    form_field.set_appearance(ap);
-                }
-                if let Some(alignment) = annotation.get_krilla_text_alignment() {
-                    form_field.set_text_alignment(alignment);
-                }
                 let body = annotation
                     .appearance
                     .single()
@@ -409,12 +454,6 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::ComboBox(form_field) => {
-                if let Some(ap) = editing_appearance {
-                    form_field.set_appearance(ap);
-                }
-                if let Some(alignment) = annotation.get_krilla_text_alignment() {
-                    form_field.set_text_alignment(alignment);
-                }
                 let body = annotation
                     .appearance
                     .single()
@@ -558,51 +597,57 @@ impl WidgetAnnotation {
         gc: &mut GlobalContext,
     ) -> SourceResult<Option<VariableAppearance>> {
         let Some(text) = self.appearance.variable_text() else { return Ok(None) };
-        let span = self.span;
-        let (color, opacity) = match &text.fill_color {
-            Paint::Solid(color) => crate::paint::convert_solid(color),
-            _ => bail!(
-                span, "text of a form field can only be filled with a solid color";
-                hint: "remove the gradient or pattern"
-            ),
-        };
-        let font = if gc.options.version() == PdfVersion::Pdf20 {
-            let Some(font) = &text.font else {
-                bail!(
-                    span, "no font available for PDF 2.0 form editing";
-                    hint: "choose a standalone, static TrueType font that permits editable embedding";
-                );
-            };
-            let font = crate::text::convert_font(gc, font.clone())?;
-            gc.form_font_spans.entry(font.clone()).or_insert(span);
-            FormFont::Embedded(font)
-        } else {
-            FormFont::Standard(get_standard_font(
-                text.font_type,
-                text.font_bold,
-                text.font_italic,
-            ))
-        };
-        Ok(Some(VariableAppearance {
-            font,
-            font_size: text.font_size.to_pt_f32(),
-            paint: Some(color.into()),
-            opacity: NormalizedF32::new(opacity as f32 / 255.0).unwrap(),
-        }))
+        editing_appearance(gc, text, self.span).map(Some)
     }
 
-    /// Converts the [`typst_library::model::VariableText`] of this annotation
-    /// to a krilla [`kf::variable_text::TextAlignment`] if this annotation has
-    /// variable text.
-    pub fn get_krilla_text_alignment(&self) -> Option<kf::variable_text::TextAlignment> {
-        self.appearance.variable_text().map(|variable_text| {
-            match variable_text.alignment {
-                FixedAlignment::Start => kf::variable_text::TextAlignment::Left,
-                FixedAlignment::Center => kf::variable_text::TextAlignment::Center,
-                FixedAlignment::End => kf::variable_text::TextAlignment::Right,
-            }
-        })
+    fn get_krilla_text_alignment(&self) -> Option<TextAlignment> {
+        self.appearance.variable_text().map(text_alignment)
     }
+}
+
+fn text_alignment(text: &VariableText) -> TextAlignment {
+    match text.alignment {
+        FixedAlignment::Start => TextAlignment::Left,
+        FixedAlignment::Center => TextAlignment::Center,
+        FixedAlignment::End => TextAlignment::Right,
+    }
+}
+
+fn editing_appearance(
+    gc: &mut GlobalContext,
+    text: &VariableText,
+    span: Span,
+) -> SourceResult<VariableAppearance> {
+    let (color, opacity) = match &text.fill_color {
+        Paint::Solid(color) => crate::paint::convert_solid(color),
+        _ => bail!(
+            span, "text of a form field can only be filled with a solid color";
+            hint: "remove the gradient or pattern"
+        ),
+    };
+    let font = if gc.options.version() == PdfVersion::Pdf20 {
+        let Some(font) = &text.font else {
+            bail!(
+                span, "no font available for PDF 2.0 form editing";
+                hint: "choose a standalone, static TrueType font that permits editable embedding";
+            );
+        };
+        let font = crate::text::convert_font(gc, font.clone())?;
+        gc.form_font_spans.entry(font.clone()).or_insert(span);
+        FormFont::Embedded(font)
+    } else {
+        FormFont::Standard(get_standard_font(
+            text.font_type,
+            text.font_bold,
+            text.font_italic,
+        ))
+    };
+    Ok(VariableAppearance {
+        font,
+        font_size: text.font_size.to_pt_f32(),
+        paint: Some(color.into()),
+        opacity: NormalizedF32::new(opacity as f32 / 255.0).unwrap(),
+    })
 }
 
 pub(crate) fn handle_field_widget(
@@ -844,8 +889,50 @@ pub(crate) fn build_field_tree(gc: &mut GlobalContext) -> SourceResult<kf::Field
             .collect()
     }
 
+    // A calculation or submit action can still depend on a field whose page
+    // is omitted. Preserve its editing font without exporting the omitted
+    // widget. A shared field always prefers the first *exported* placement.
+    fn collect_omitted<'a>(
+        frame: &'a Frame,
+        placements: &HashMap<Location, Location>,
+        styles: &mut HashMap<Location, (&'a VariableText, Span)>,
+    ) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(group) => {
+                    collect_omitted(&group.frame, placements, styles)
+                }
+                FrameItem::FormField(widget) => {
+                    if let Some(text) = widget.appearance.variable_text() {
+                        let loc = &widget.field_location;
+                        styles
+                            .entry(*placements.get(loc).unwrap_or(loc))
+                            .or_insert((text, widget.span));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut omitted = HashMap::new();
+    for (i, page) in gc.document.pages().iter().enumerate() {
+        if gc.page_index_converter.pdf_page_index(i).is_none() {
+            collect_omitted(&page.frame, &gc.acro_form.placements, &mut omitted);
+        }
+    }
+
     let mut fields = FieldGroup::default();
-    for field in std::mem::take(&mut gc.acro_form.fields).into_values() {
+    for (location, mut field) in std::mem::take(&mut gc.acro_form.fields) {
+        if !field.has_editing_style
+            && let Some(&(text, span)) = omitted.get(&location)
+        {
+            let mut ap = editing_appearance(gc, text, span)?;
+            if field.auto_size {
+                ap.font_size = 0.0;
+            }
+            field.set_editing_style(ap, text_alignment(text));
+        }
         let name = field.name.clone();
         insert_into_tree(&mut fields, &name, field)?;
     }
@@ -916,7 +1003,10 @@ impl AcroForm {
         entries.into_iter().map(|(_, name)| name).collect()
     }
 
-    pub(crate) fn collect_from_document(document: &PagedDocument) -> SourceResult<Self> {
+    pub(crate) fn collect_from_document(
+        document: &PagedDocument,
+        pages: &PageIndexConverter,
+    ) -> SourceResult<Self> {
         let introspector = document.introspector();
         let mut acro_form = AcroForm::default();
 
@@ -971,7 +1061,7 @@ impl AcroForm {
                     }
                 }
                 let name_generator = || gen_field_name(id as u64 + 1);
-                let field = Field::new(document, field, name_generator)?;
+                let field = Field::new(document, pages, field, name_generator)?;
 
                 acro_form.fields.insert(location, field);
             }
