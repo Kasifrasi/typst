@@ -480,6 +480,12 @@ fn finish(document: Document, gc: GlobalContext) -> SourceResult<Vec<u8>> {
         Ok(bytes) => Ok(bytes),
         Err(err) => match err {
             KrillaError::InvalidWidget(_)
+            | KrillaError::InvalidFieldName(_)
+            | KrillaError::EmptyFieldGroup(_)
+            | KrillaError::InvalidFieldDefaults(_)
+            | KrillaError::InvalidScriptArgument(_)
+            | KrillaError::UnknownActionField(_)
+            | KrillaError::InvalidAnnotationTag { .. }
             | KrillaError::InvalidChoice(_)
             | KrillaError::InvalidTextAppearance(_)
             | KrillaError::InvalidCalculationOrder(_)
@@ -848,6 +854,22 @@ fn convert_validation_error(
         }
         ValidationError::ContainsDocumentJavaScript => {
             error!(Span::detached(), "{prefix} document JavaScript is not allowed")
+        }
+        ValidationError::ContainsDocumentActions => {
+            error!(Span::detached(), "{prefix} document event actions are not allowed")
+        }
+        ValidationError::ContainsPageActions(index) => {
+            error!(
+                Span::detached(),
+                "{prefix} event actions on page {} are not allowed",
+                index + 1
+            )
+        }
+        ValidationError::ContainsLinkJavaScript(loc) => {
+            error!(to_span(*loc), "{prefix} JavaScript on links is not allowed")
+        }
+        ValidationError::ContainsWidgetActivation(loc) => {
+            error!(to_span(*loc), "{prefix} form widget activation is not allowed")
         }
         ValidationError::ContainsMutatingAction(loc) => {
             let span = to_span(*loc);

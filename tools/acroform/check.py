@@ -270,4 +270,63 @@ for value, display in [("EUR", "Euro"), ("São Tomé", "São Tomé")]:
     assert choice["/V"] == choice["/DV"] == value
     assert display in initial_text(choice)
     assert choice["/Opt"] == [["EUR", "Euro"]]
+
+# Every widget of a shared dropdown has the same field actions. Calculation
+# order spans text, list and dropdown fields and references each field once.
+actions = """
+    pdf-keystroke: "event.rc = true;",
+    pdf-validate: "event.rc = !!event.value;",
+    pdf-format: "event.value = String(event.value);",
+    pdf-calculate: "event.value = 'USD';",
+"""
+combo = dropdown[:-1] + f""", {actions}
+    value: "EUR", pdf-auto-size: true, pdf-editable: true, pdf-spellcheck: false,
+    pdf-calculation-order: 2,
+)"""
+textbox = '''#form.textbox(name: "amount", value: "12", pdf-auto-size: true,
+    pdf-scrollable: false, pdf-calculate: "event.value = 12;", pdf-calculation-order: 3)'''
+listing = f'''#form.choice(name: "options", multiple: true, options: ("USD", "EUR"),
+    {actions} pdf-calculation-order: 1)'''
+mixed = compile_form(placements(f"{textbox} {combo} {listing}", combo))
+amount, currency, options = mixed["/Fields"]
+assert list(mixed["/CO"]) == [options, currency, amount]
+assert len(currency.get_object()["/Kids"]) == 2
+for ref in (options, currency):
+    aa = ref.get_object()["/AA"]
+    assert {key: aa[key]["/JS"] for key in aa} == {
+        "/K": "event.rc = true;", "/V": "event.rc = !!event.value;",
+        "/F": "event.value = String(event.value);", "/C": "event.value = 'USD';",
+    }
+for ref in (currency, amount):
+    assert float(ref.get_object()["/DA"].split()[1]) == 0
+assert "12" in initial_text(amount.get_object())
+assert amount.get_object()["/Ff"] & (1 << 23)
+assert currency.get_object()["/Ff"] & (1 << 22)
+for changed in [
+    combo.replace("event.rc = true", "event.rc = false"),
+    combo.replace("order: 2", "order: 3"),
+    combo.replace("size: true", "size: false"),
+    combo.replace("spellcheck: false", "spellcheck: true"),
+]:
+    compile_form(placements(combo, changed), error="inconsistent shared dropdown")
+compile_form('#form[#form.choice(options: ("x",), pdf-spellcheck: false)]',
+             error="requires an editable dropdown")
+compile_form('#form[#form.choice(options: ("x",), pdf-calculation-order: 2)]',
+             error="pdf-calculation-order requires pdf-calculate")
+
+# Isolate choice actions from the existing textbox profile tests.
+for profile in ("a-1b", "a-2b", "a-3b"):
+    compile_form(f"#form[{combo}]", "--pdf-standard", profile, error="additional actions")
+archive = compile_form(embedded + f"#form[{combo}]", "--pdf-standard", "a-4")
+assert list(archive["/CO"]) == list(archive["/Fields"])
+assert set(archive["/Fields"][0].get_object()["/AA"]) == {"/K", "/F", "/C", "/V"}
+
+# Auto sizing applies to the shared editing style. Each initial widget
+# retains its own drawing, even when drawn at a different point size.
+auto = dropdown[:-1] + ', value: "EUR", pdf-auto-size: true)'
+sizes = compile_form(placements(f"#text(size: 9pt)[{auto}]", f"#text(size: 15pt)[{auto}]"))
+field = sizes["/Fields"][0].get_object()
+assert float(field["/DA"].split()[1]) == 0
+assert all("EUR" in initial_text(k.get_object()) for k in field["/Kids"])
+assert len({k.get_object()["/AP"]["/N"].get_data() for k in field["/Kids"]}) == 2
 print("AcroForm export checks passed")

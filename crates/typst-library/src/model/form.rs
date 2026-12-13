@@ -987,6 +987,15 @@ pub struct FormTextbox {
     /// Only applies when a calculation script is present.
     pub pdf_calculation_order: Option<u32>,
 
+    /// Ask PDF readers to fit the editing font size to the available space.
+    /// The initial appearance still uses the text size set in Typst.
+    pub pdf_auto_size: bool,
+
+    /// Whether a PDF reader may scroll text beyond the field bounds.
+    /// This does not truncate the stored value.
+    #[default(true)]
+    pub pdf_scrollable: bool,
+
     /// The name of this field.
     ///
     /// If `{auto}`, will be automatically generated as `{"field-<n>"}` when
@@ -1147,6 +1156,34 @@ pub enum TextboxKind {
 /// rule.
 #[elem(name = "choice", since = "unreleased", Locatable, Tagged, Synthesize, ShowSet)]
 pub struct FormChoice {
+    /// PDF JavaScript run by supporting readers when editing this field.
+    /// PDF/A-1 through PDF/A-3 reject all four field actions.
+    /// Only use trusted scripts. Typst embeds the source without executing it.
+    pub pdf_keystroke: Option<EcoString>,
+
+    /// PDF JavaScript for validating a committed value in supporting readers.
+    pub pdf_validate: Option<EcoString>,
+
+    /// PDF JavaScript for formatting the displayed value in supporting readers.
+    pub pdf_format: Option<EcoString>,
+
+    /// PDF JavaScript for recalculating the field in supporting readers.
+    /// Provide a useful initial value for readers with scripting disabled.
+    pub pdf_calculate: Option<EcoString>,
+
+    /// Lower numbers calculate first. Ties follow document order.
+    /// Only applies when a calculation script is present.
+    pub pdf_calculation_order: Option<u32>,
+
+    /// Ask PDF readers to fit the editing font size to the available space.
+    /// The initial appearance still uses the text size set in Typst.
+    pub pdf_auto_size: bool,
+
+    /// Whether a PDF reader may spell-check custom input. Disabling spell
+    /// checking requires an editable dropdown.
+    #[default(true)]
+    pub pdf_spellcheck: bool,
+
     /// Allow entering a custom value in a PDF dropdown. In paged output,
     /// `value` may also be a string outside `options`. The PDF reader can
     /// reset the field to that text without adding it to the option list.
@@ -1157,7 +1194,7 @@ pub struct FormChoice {
 
     /// Share a PDF dropdown value between placements with the same explicit
     /// name in this form. Enable this on every placement. Options, selection,
-    /// editability, and required and disabled flags must agree. The first
+    /// editability, flags, and PDF actions must agree. The first
     /// placement supplies the field label. All exported widgets share a
     /// single editing font, size, text color, opacity, and horizontal
     /// alignment. Their dimensions and borders may differ. HTML controls

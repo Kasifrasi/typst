@@ -50,6 +50,7 @@ pub(crate) struct Field {
     /// The underlying krilla field.
     krilla_field: kf::FieldKind,
     calculation_order: Option<u32>,
+    auto_size: bool,
 }
 
 impl Field {
@@ -86,6 +87,27 @@ impl Field {
                 .map(Option::flatten)
         };
 
+        let script = |source: &Option<EcoString>| {
+            source
+                .as_ref()
+                .map(|source| {
+                    JavaScriptAction::new(source.to_string())
+                        .map_err(|err| err.to_string())
+                        .at(span)
+                })
+                .transpose()
+        };
+        let order =
+            |has_calculation: bool, order: Option<u32>| -> SourceResult<Option<u32>> {
+                match (has_calculation, order) {
+                    (true, order) => Ok(Some(order.unwrap_or_default())),
+                    (false, None) => Ok(None),
+                    (false, Some(_)) => {
+                        bail!(span, "pdf-calculation-order requires pdf-calculate")
+                    }
+                }
+            };
+        let mut auto_size = false;
         let mut calculation_order = None;
         let (name, krilla_field) = if let Some(button) = field.to_packed::<FormButton>() {
             let name = button.name.get_cloned(styles).unwrap_or_else(name_generator);
@@ -166,23 +188,10 @@ impl Field {
             let fixed_width = kind == TextboxKind::FixedWidth;
             let spellcheck = textbox.spellcheck.get(styles).unwrap_or(true);
 
-            let script = |source: &Option<EcoString>| {
-                source
-                    .as_ref()
-                    .map(|source| {
-                        JavaScriptAction::new(source.to_string())
-                            .map_err(|err| err.to_string())
-                            .at(span)
-                    })
-                    .transpose()
-            };
+            auto_size = textbox.pdf_auto_size.get(styles);
             let calculate = script(textbox.pdf_calculate.get_ref(styles))?;
-            let order = textbox.pdf_calculation_order.get(styles);
-            if calculate.is_some() {
-                calculation_order = Some(order.unwrap_or_default());
-            } else if order.is_some() {
-                bail!(span, "pdf-calculation-order requires pdf-calculate");
-            }
+            calculation_order =
+                order(calculate.is_some(), textbox.pdf_calculation_order.get(styles))?;
 
             let krilla_field = kf::FormField::text(partial_name)
                 .with_action_keystroke(script(textbox.pdf_keystroke.get_ref(styles))?)
@@ -194,6 +203,7 @@ impl Field {
                 .with_value(value.clone())
                 .with_default_value(value)
                 .with_multiline(multiline)
+                .with_scrollable(textbox.pdf_scrollable.get(styles))
                 .with_required(required)
                 .with_read_only(read_only)
                 .with_max_length(max_length)
@@ -211,6 +221,19 @@ impl Field {
             if multiple && editable {
                 bail!(span, "pdf-editable requires a dropdown");
             }
+            let spellcheck = choice_field.pdf_spellcheck.get(styles);
+            if !spellcheck && !editable {
+                bail!(span, "disabling pdf-spellcheck requires an editable dropdown");
+            }
+            auto_size = choice_field.pdf_auto_size.get(styles);
+            let keystroke = script(choice_field.pdf_keystroke.get_ref(styles))?;
+            let validate = script(choice_field.pdf_validate.get_ref(styles))?;
+            let format = script(choice_field.pdf_format.get_ref(styles))?;
+            let calculate = script(choice_field.pdf_calculate.get_ref(styles))?;
+            calculation_order = order(
+                calculate.is_some(),
+                choice_field.pdf_calculation_order.get(styles),
+            )?;
             let value = choice_field
                 .value_indices
                 .as_ref()
@@ -233,6 +256,10 @@ impl Field {
 
             let krilla_field = if multiple {
                 kf::FormField::listbox(partial_name)
+                    .with_action_keystroke(keystroke)
+                    .with_action_validate(validate)
+                    .with_action_format(format)
+                    .with_action_calculate(calculate)
                     .with_location(Some(span.into_raw()))
                     .with_alt_name(get_alt_name()?)
                     .with_value(value.to_vec())
@@ -245,7 +272,12 @@ impl Field {
             } else {
                 let value = value.first().copied();
                 let mut krilla_field = kf::FormField::combobox(partial_name)
+                    .with_action_keystroke(keystroke)
+                    .with_action_validate(validate)
+                    .with_action_format(format)
+                    .with_action_calculate(calculate)
                     .with_edit(editable)
+                    .with_spellcheck(spellcheck)
                     .with_location(Some(span.into_raw()))
                     .with_alt_name(get_alt_name()?)
                     .with_value(value)
@@ -278,7 +310,13 @@ impl Field {
             panic_internal("unknown field type").at(field.span())?
         };
 
-        Ok(Self { name, span, krilla_field, calculation_order })
+        Ok(Self {
+            name,
+            span,
+            krilla_field,
+            calculation_order,
+            auto_size,
+        })
     }
 
     fn insert_annotation(
@@ -797,7 +835,9 @@ pub(crate) fn build_field_tree(gc: &mut GlobalContext) -> SourceResult<kf::Field
             .map(|(name, node)| match node {
                 Node::Group(group) => {
                     let fields = to_krilla_tree(group);
-                    kf::Node::Group(kf::FieldGroup { name: name.to_string(), fields })
+                    let mut group = kf::FieldGroup::new(name.to_string());
+                    group.fields = fields;
+                    kf::Node::Group(group)
                 }
                 Node::Leaf(field) => kf::Node::Leaf(field.krilla_field),
             })
@@ -908,6 +948,13 @@ impl AcroForm {
                         choice.pdf_editable.get(styles),
                         choice.disabled.get(styles),
                         choice.required.get(styles),
+                        choice.pdf_auto_size.get(styles),
+                        choice.pdf_spellcheck.get(styles),
+                        choice.pdf_keystroke.get_cloned(styles),
+                        choice.pdf_validate.get_cloned(styles),
+                        choice.pdf_format.get_cloned(styles),
+                        choice.pdf_calculate.get_cloned(styles),
+                        choice.pdf_calculation_order.get(styles),
                     );
                     let (first, original, span) = shared
                         .entry(name.clone())
@@ -952,6 +999,13 @@ impl AcroForm {
             .get_mut(shared.unwrap_or(&location))
             .expect_internal("could not find field for location")
             .at(annotation.span)?;
+
+        let mut editing_appearance = editing_appearance;
+        if field.auto_size
+            && let Some(ap) = &mut editing_appearance
+        {
+            ap.font_size = 0.0;
+        }
 
         if let Some(&first) = shared
             && let Some(ap) = &editing_appearance

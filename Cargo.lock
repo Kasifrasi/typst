@@ -1607,7 +1607,7 @@ dependencies = [
 [[package]]
 name = "krilla"
 version = "0.8.2"
-source = "git+https://github.com/Kasifrasi/krilla?rev=18d0131b76d4bf06b4cd0a39a7adb14824d3bd70#18d0131b76d4bf06b4cd0a39a7adb14824d3bd70"
+source = "git+https://github.com/Kasifrasi/krilla?rev=1ed1398a040ed842c6c8b4ec64f8b533da35e76e#1ed1398a040ed842c6c8b4ec64f8b533da35e76e"
 dependencies = [
  "base64 0.23.1",
  "bumpalo",
@@ -1630,7 +1630,9 @@ dependencies = [
  "smallvec",
  "subsetter",
  "tiny-skia-path",
+ "unicode-bidi",
  "unicode-linebreak",
+ "unicode-script",
  "unicode-segmentation",
  "xmlwriter",
  "xmp-writer",
@@ -1641,7 +1643,7 @@ dependencies = [
 [[package]]
 name = "krilla-svg"
 version = "0.8.1"
-source = "git+https://github.com/Kasifrasi/krilla?rev=18d0131b76d4bf06b4cd0a39a7adb14824d3bd70#18d0131b76d4bf06b4cd0a39a7adb14824d3bd70"
+source = "git+https://github.com/Kasifrasi/krilla?rev=1ed1398a040ed842c6c8b4ec64f8b533da35e76e#1ed1398a040ed842c6c8b4ec64f8b533da35e76e"
 dependencies = [
  "flate2",
  "krilla",
@@ -3903,9 +3905,9 @@ checksum = "e70f2a8b45122e719eb623c01822704c4e0907e7e426a05927e1a1cfff5b75d0"
 
 [[package]]
 name = "unicode-script"
-version = "0.5.7"
+version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fb421b350c9aff471779e262955939f565ec18b86c15364e6bdf0d662ca7c1f"
+checksum = "383ad40bb927465ec0ce7720e033cb4ca06912855fc35db31b5755d0de75b1ee"
 
 [[package]]
 name = "unicode-segmentation"

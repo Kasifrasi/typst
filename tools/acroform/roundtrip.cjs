@@ -1,6 +1,6 @@
 // With Playwright and its Firefox installed, run:
 // node tools/acroform/roundtrip.cjs target/debug/typst
-// Only the self-contained actions.typ fixture is loaded with scripting enabled.
+// Enable scripts only for these two self-contained fixtures.
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
@@ -44,6 +44,12 @@ async function checkCurrency(page, expected) {
   }, expected);
 }
 
+async function checkMixed(page, expected) {
+  await page.waitForFunction(values => Object.entries(values).every(([name, value]) =>
+    document.querySelector('.annotationLayer [name="' + name + '"]')?.value === value
+  ), expected);
+}
+
 async function roundtrip() {
   const dir = mkdtempSync(join(tmpdir(), "typst-form-"));
   const original = join(dir, "actions.pdf");
@@ -84,6 +90,27 @@ async function roundtrip() {
       assert.equal(fields.total[0].value, "7");
       assert.equal(fields.total[0].defaultValue, "5");
     });
+    // A single commit must update a dropdown between two textbox actions.
+    // The form tree deliberately puts the consumers before their inputs.
+    const mixed = join(dir, "mixed.pdf");
+    const edited = join(dir, "mixed-edited.pdf");
+    const changed = { qty: "3", base: "30", fee: "5", sum: "35" };
+    execFileSync(process.argv[2], [
+      "compile", "--pdf-standard", "a-4", join(__dirname, "mixed.typ"), mixed,
+    ]);
+    await openForm(mixed, true, async (page, qty) => {
+      await checkMixed(page, { qty: "1", base: "10", fee: "2", sum: "12" });
+      await qty.click();
+      await qty.press("ControlOrMeta+a");
+      await page.keyboard.type("3");
+      await qty.press("Tab");
+      await checkMixed(page, changed);
+      const bytes = await page.evaluate(async () =>
+        Array.from(await window.PDFViewerApplication.pdfDocument.saveDocument())
+      );
+      writeFileSync(edited, Buffer.from(bytes));
+    });
+    await openForm(edited, false, page => checkMixed(page, changed));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
