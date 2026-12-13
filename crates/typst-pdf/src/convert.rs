@@ -308,6 +308,8 @@ pub(crate) struct GlobalContext<'a> {
     /// Cache the conversion between krilla and Typst fonts (forward and backward).
     pub(crate) fonts_forward: FxHashMap<FontInstance, krilla::text::Font>,
     pub(crate) fonts_backward: FxHashMap<krilla::text::Font, FontInstance>,
+    /// First widget using a fully embedded editing font.
+    pub(crate) form_font_spans: FxHashMap<krilla::text::Font, Span>,
     /// Mapping between images and their span.
     // Note: In theory, the same image can have multiple spans
     // if it appears in the document multiple times. We just store the
@@ -348,6 +350,7 @@ impl<'a> GlobalContext<'a> {
         Self {
             fonts_forward: FxHashMap::default(),
             fonts_backward: FxHashMap::default(),
+            form_font_spans: FxHashMap::default(),
             document,
             options,
             link_resolver,
@@ -482,6 +485,14 @@ fn finish(document: Document, gc: GlobalContext) -> SourceResult<Vec<u8>> {
             | KrillaError::InvalidCalculationOrder(_)
             | KrillaError::ScriptTooLong(_) => bail!(Span::detached(), "{err}"),
             KrillaError::Font(f, err) => {
+                if let Some(&span) = gc.form_font_spans.get(&f) {
+                    bail!(
+                        span, "failed to process {} for PDF form editing ({err})",
+                        display_font(gc.fonts_backward.get(&f));
+                        hint: "choose a standalone, static TrueType font that permits editable embedding";
+                        hint: "try setting `text(font: \"DejaVu Sans Mono\")` on the form field";
+                    );
+                }
                 bail!(
                     Span::detached(),
                     "failed to process {} ({err})",

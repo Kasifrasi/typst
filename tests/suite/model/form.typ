@@ -259,14 +259,13 @@
 // Error: 2-15 cannot be constructed manually
 #form.widget()
 
---- form-pdf-2_0-standard-fonts pdf ---
-// FIXME: this test should stop throwing an error whenever this is fixed.
-// Error: a PDF standard font was used, but that is not allowed in PDF 2.0
-// Hint: these fonts are used by textboxes and choice fields
-// Hint: set the PDF version to PDF 1.7 or earlier, or remove form fields
+--- form-pdf-2_0-unsupported-editing-font pdf ---
 #set pdf(standard: "2.0")
-
+#set text(font: "Libertinus Serif")
 #form[
+  // Error: 4-18 failed to process font `"Libertinus Serif"` for PDF form editing (form fonts must be standalone, static TrueType fonts)
+  // Hint: 4-18 choose a standalone, static TrueType font that permits editable embedding
+  // Hint: 4-18 try setting `text(font: "DejaVu Sans Mono")` on the form field
   #form.textbox()
 ]
 

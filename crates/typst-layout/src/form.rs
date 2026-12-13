@@ -390,28 +390,31 @@ fn get_variable_text<'a>(
     // Detect whether the current font is sans-serif, serif, or monospace,
     // along with whether bold and/or italic is set.
     let variant = variant(styles);
-    let font_type = families(styles)
-        .find_map(|family| {
-            world
-                .book()
-                .select(family.as_str(), variant)
-                .and_then(|id| world.book().info(id))
-                .map(|info| info.flags)
-        })
-        .map_or(FontType::Serif, |flags| {
-            if flags.contains(FontFlags::MONOSPACE) {
-                FontType::Mono
-            } else if flags.contains(FontFlags::SERIF) {
-                FontType::Serif
-            } else {
-                FontType::Sans
-            }
-        });
-    let fill_paint = styles.get_cloned(TextElem::fill);
     let font_size = styles.resolve(TextElem::size);
+    let font = families(styles).find_map(|family| {
+        let id = world.book().select(family.as_str(), variant)?;
+        let font = world.font(id)?;
+        Some(font.instantiate(
+            variant,
+            font_size,
+            &styles.get_cloned(TextElem::variations),
+        ))
+    });
+    let font_type = font.as_ref().map_or(FontType::Serif, |font| {
+        let flags = font.info().flags;
+        if flags.contains(FontFlags::MONOSPACE) {
+            FontType::Mono
+        } else if flags.contains(FontFlags::SERIF) {
+            FontType::Serif
+        } else {
+            FontType::Sans
+        }
+    });
+    let fill_paint = styles.get_cloned(TextElem::fill);
     let alignment = styles.resolve(AlignElem::alignment).x;
 
     VariableText {
+        font,
         font_type,
         font_bold: variant.weight >= FontWeight::SEMIBOLD,
         font_italic: matches!(variant.style, FontStyle::Italic | FontStyle::Oblique),

@@ -184,12 +184,13 @@ pub fn add_widget_annotations(
         .map(|annot| {
             let annot_id = annot.annotation_id;
             let action = annot.get_krilla_action(gc)?;
+            let editing_appearance = annot.editing_appearance(gc)?;
             let identifier = gc
                 .acro_form
                 .get_field_mut(annot.field_location)
                 .expect_internal("could not find field for location")
                 .at(Span::detached())?
-                .insert_annotation(page, annot, action)?;
+                .insert_annotation(page, annot, action, editing_appearance)?;
             if let Some(annot_id) = annot_id {
                 gc.tags.annotations.init(annot_id, identifier);
             }

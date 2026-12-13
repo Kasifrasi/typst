@@ -8,7 +8,9 @@ use krilla::action::{
     SubmitFormAction,
 };
 use krilla::annotation as ka;
+use krilla::configure::PdfVersion;
 use krilla::form as kf;
+use krilla::form::variable_text::{FormFont, VariableAppearance};
 use krilla::geom as kg;
 use krilla::num::NormalizedF32;
 use krilla::page::Page;
@@ -277,6 +279,7 @@ impl Field {
         page: &mut Page,
         annotation: WidgetAnnotation,
         action: Option<Action>,
+        editing_appearance: Option<VariableAppearance>,
     ) -> SourceResult<Identifier> {
         let span = annotation.span;
         let identifier = match &mut self.krilla_field {
@@ -329,7 +332,7 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::Text(form_field) => {
-                if let Some(ap) = annotation.get_krilla_variable_appearance()? {
+                if let Some(ap) = editing_appearance {
                     form_field.set_appearance(ap);
                 }
                 if let Some(alignment) = annotation.get_krilla_text_alignment() {
@@ -345,7 +348,7 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::ListBox(form_field) => {
-                if let Some(ap) = annotation.get_krilla_variable_appearance()? {
+                if let Some(ap) = editing_appearance {
                     form_field.set_appearance(ap);
                 }
                 if let Some(alignment) = annotation.get_krilla_text_alignment() {
@@ -361,7 +364,7 @@ impl Field {
                 insert_annotation(span, page, form_field, widget, action)?
             }
             kf::FieldKind::ComboBox(form_field) => {
-                if let Some(ap) = annotation.get_krilla_variable_appearance()? {
+                if let Some(ap) = editing_appearance {
                     form_field.set_appearance(ap);
                 }
                 if let Some(alignment) = annotation.get_krilla_text_alignment() {
@@ -504,28 +507,43 @@ impl WidgetAnnotation {
             .transpose()
     }
 
-    /// Converts the [`typst_library::model::VariableText`] of this annotation
-    /// to a krilla [`kf::variable_text::VariableAppearance`] if this annotation
-    /// has variable text.
-    pub fn get_krilla_variable_appearance(
+    /// Resolve the editing font independently of the glyphs in the initial appearance.
+    pub fn editing_appearance(
         &self,
-    ) -> SourceResult<Option<kf::variable_text::VariableAppearance>> {
-        self.appearance.variable_text().map(|variable_text| {
-            let (color, opacity) = match &variable_text.fill_color {
-                Paint::Solid(color) => crate::paint::convert_solid(color),
-                _ => bail!(
-                    self.span, "text of a form field can only be filled with a solid color";
-                    hint: "remove the gradient or pattern"
-                ),
+        gc: &mut GlobalContext,
+    ) -> SourceResult<Option<VariableAppearance>> {
+        let Some(text) = self.appearance.variable_text() else { return Ok(None) };
+        let span = self.span;
+        let (color, opacity) = match &text.fill_color {
+            Paint::Solid(color) => crate::paint::convert_solid(color),
+            _ => bail!(
+                span, "text of a form field can only be filled with a solid color";
+                hint: "remove the gradient or pattern"
+            ),
+        };
+        let font = if gc.options.version() == PdfVersion::Pdf20 {
+            let Some(font) = &text.font else {
+                bail!(
+                    span, "no font available for PDF 2.0 form editing";
+                    hint: "choose a standalone, static TrueType font that permits editable embedding";
+                );
             };
-            let font = get_standard_font(variable_text.font_type, variable_text.font_bold, variable_text.font_italic);
-            Ok(kf::variable_text::VariableAppearance {
-                font: kf::variable_text::FormFont::Standard(font),
-                font_size: variable_text.font_size.to_pt_f32(),
-                paint: Some(color.into()),
-                opacity: NormalizedF32::new(opacity as f32 / 255.0).unwrap(),
-            })
-        }).transpose()
+            let font = crate::text::convert_font(gc, font.clone())?;
+            gc.form_font_spans.entry(font.clone()).or_insert(span);
+            FormFont::Embedded(font)
+        } else {
+            FormFont::Standard(get_standard_font(
+                text.font_type,
+                text.font_bold,
+                text.font_italic,
+            ))
+        };
+        Ok(Some(VariableAppearance {
+            font,
+            font_size: text.font_size.to_pt_f32(),
+            paint: Some(color.into()),
+            opacity: NormalizedF32::new(opacity as f32 / 255.0).unwrap(),
+        }))
     }
 
     /// Converts the [`typst_library::model::VariableText`] of this annotation

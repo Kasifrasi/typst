@@ -25,7 +25,7 @@ use crate::layout::{
     Abs, Em, FixedAlignment, Frame, Length, NonAutoSizing, Rel, Sides, Size, Sizing,
 };
 use crate::model::Url;
-use crate::text::TextElem;
+use crate::text::{FontInstance, TextElem};
 use crate::visualize::{CircleElem, Paint, RectElem};
 
 /// A form with interactive and fillable fields.
@@ -950,14 +950,17 @@ impl ShowSet for Packed<FormRadioButton> {
 /// through a show rule.
 ///
 /// === Compatibility <textbox-compatibility>
-/// Typst will not embed the current font in the emitted PDF, but instead choose
-/// a replacement font out of the standard PDF fonts, depending on whether your
-/// font is sans-serif, serif, or monospace. Since Typst relies on standard PDF
-/// fonts, textboxes can only be used on PDF 1.4 through 1.7, and Typst will
-/// throw an error when exporting to PDF 2.0.
+/// For editing in PDF 1.x, Typst selects a standard PDF font matching your
+/// font's style. For PDF 2.0, including PDF/A-4, Typst embeds the complete
+/// selected font so that readers can enter characters absent from the initial
+/// value. This increases the file size. Use a standalone, static TrueType
+/// font with a Unicode character map that permits editable embedding, e.g.
+/// `#show form.textbox: set text(font: "DejaVu Sans Mono")`. The same
+/// requirement applies to empty fields and to @form.choice[choice fields].
 #[elem(name = "textbox", since = "unreleased", Locatable, Tagged, ShowSet)]
 pub struct FormTextbox {
     /// PDF JavaScript run by supporting readers when editing this field.
+    /// PDF/A-1 through PDF/A-3 reject all four field actions.
     /// Only use trusted scripts. Typst embeds the source without executing it.
     pub pdf_keystroke: Option<EcoString>,
 
@@ -1713,6 +1716,8 @@ impl<T> FieldAppearanceBody<T> {
 /// Styles to apply to variable text.
 #[derive(Debug, Clone, Hash)]
 pub struct VariableText {
+    /// The resolved font for editing in PDF 2.0, even for an empty field.
+    pub font: Option<FontInstance>,
     /// The type of font to use (sans-serif, serif, or monospace).
     pub font_type: FontType,
     /// Whether to use the bold variant of the font.

@@ -81,7 +81,55 @@ assert [ref.get_object()["/T"] for ref in ordered["/CO"]] == ["x", "b", "y"]
 long = compile_form('#form[#form.textbox(pdf-format: "/*é*/" * 4000)]')
 stream = long["/Fields"][0].get_object()["/AA"]["/F"]["/JS"]
 assert stream.get_data().decode("utf-16") == "/*é*/" * 4000
-compile_form(example, "--pdf-standard", "a-2b", error="additional actions")
+# The older archival profiles reject additional actions independently of
+# which editing font is selected.
+for profile in ("a-1a", "a-1b", "a-2a", "a-2b", "a-2u", "a-3a", "a-3b", "a-3u"):
+    compile_form(example, "--pdf-standard", profile, error="additional actions")
+
+# Keep the standard editing font on PDF 1.x. PDF 2.0 requires a real font,
+# including for empty widgets that have no initial glyphs to draw.
+legacy_fonts = form["/DR"]["/Font"]
+assert legacy_fonts and all(
+    ref.get_object()["/Subtype"] == "/Type1" for ref in legacy_fonts.values()
+)
+embedded = '#set text(font: "DejaVu Sans Mono")\n'
+for profile in ("2.0", "a-4", "a-4f", "a-4e"):
+    modern = compile_form(
+        embedded + example, "--ignore-system-fonts", "--pdf-standard", profile,
+    )
+    fonts = modern["/DR"]["/Font"]
+    assert len(fonts) == 1
+    name = next(iter(fonts))
+    font = fonts[name]
+    assert font["/Subtype"] == "/Type0"
+    assert font["/BaseFont"] == "/DejaVuSansMono"
+    assert font["/Encoding"] == "/Identity-H"
+    descendant = font["/DescendantFonts"][0].get_object()
+    assert descendant["/Subtype"] == "/CIDFontType2"
+    program = descendant["/FontDescriptor"]["/FontFile2"].get_data()
+    assert program.startswith(b"\x00\x01\x00\x00")
+    # Greek capital omega never appears in the fixture. The editing font
+    # must cover it independently of the page and appearance subsets.
+    assert b"<03A9>" in font["/ToUnicode"].get_data().upper()
+    for ref in modern["/Fields"]:
+        field = ref.get_object()
+        assert field["/DA"].split()[0] == name
+        assert field.get("/AA") == fields[field["/T"]].get("/AA")
+    assert list(modern["/CO"]) == [modern["/Fields"][2], modern["/Fields"][1]]
+
+empty = compile_form(
+    embedded + '#form[#form.textbox() #form.choice(options: ("x",), multiple: true)]',
+    "--ignore-system-fonts", "--pdf-standard", "2.0",
+)
+assert len(empty["/DR"]["/Font"]) == 1
+for ref in empty["/Fields"]:
+    assert ref.get_object()["/DA"].split()[0] in empty["/DR"]["/Font"]
+compile_form(
+    '#set text(font: "Libertinus Serif")\n#form[#form.textbox()]',
+    "--ignore-system-fonts", "--pdf-standard", "2.0",
+    error="choose a standalone, static TrueType font that permits editable embedding",
+)
+
 compile_form('#form[#form.textbox(pdf-calculation-order: 1)]',
              error="pdf-calculation-order requires pdf-calculate")
 compile_form('#form[#form.choice(options: ("x",), multiple: true, pdf-editable: true)]',
