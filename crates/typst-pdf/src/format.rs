@@ -55,7 +55,7 @@ const ATTACH_RULE: ShowFn<AttachElem> = |_, _, _| Ok(Content::empty());
 ///   by specifying `--pdf-standard` followed by one or multiple comma-separated
 ///   standards. Valid standards are `1.4`, `1.5`, `1.6`, `1.7`, `2.0`, `a-1b`,
 ///   `a-1a`, `a-2b`, `a-2u`, `a-2a`, `a-3b`, `a-3u`, `a-3a`, `a-4`, `a-4f`,
-///   `a-4e`, and `ua-1`. By default, Typst outputs PDF-1.7-compliant files.
+///   `a-4e`, `ua-1`, and experimental `ua-2`. The default is PDF 1.7.
 ///
 /// - You can disable PDF tagging completely with `--pdf-tagged=false`. By
 ///   default, Typst will always write _Tagged PDF_ to provide a baseline level
@@ -198,17 +198,15 @@ pub struct PdfFormat {
     /// - Do not use images of text. Instead, insert the text directly into your
     ///   markup.
     ///
-    /// Typst currently only supports part one (PDF/UA-1) which is based on PDF
-    /// 1.7 (2006). When exporting to PDF/UA-1, be aware that you will need to
-    /// manually provide @math:accessibility[alternative descriptions of
-    /// mathematics] in natural language.
+    /// PDF/UA-1 is based on PDF 1.7. When exporting to PDF/UA-1, manually
+    /// provide @math:accessibility[alternative descriptions of mathematics]
+    /// in natural language.
     ///
-    /// New accessibility features were added to PDF 2.0 (2017). When set to PDF
-    /// 2.0 export, Typst will leverage some of these features. PDF 2.0 and
-    /// PDF/UA-1, however, are mutually incompatible. For accessible documents,
-    /// we currently recommend exporting to PDF/UA-1 instead of PDF 2.0 for the
-    /// additional checks and greater compatibility. The second part of PDF/UA
-    /// is designed for PDF 2.0, but not yet supported by Typst.
+    /// The experimental PDF/UA-2 profile requires PDF 2.0. It checks native
+    /// form descriptions and tagging and adds a conformance claim to the
+    /// metadata. It does not check every ISO 32005 containment rule. Verify
+    /// the result independently and review it with assistive technology
+    /// before distributing it.
     ///
     /// = PDF/A <pdf-a>
     /// Typst optionally supports emitting PDF/A-conformant files. PDF/A files
@@ -629,6 +627,7 @@ impl PdfStandards {
                 PdfStandard::A_4f => set_archival_validator(Archival::A4F)?,
                 PdfStandard::A_4e => set_archival_validator(Archival::A4E)?,
                 PdfStandard::UA_1 => set_accessibility_validator(Accessibility::UA1)?,
+                PdfStandard::UA_2 => set_accessibility_validator(Accessibility::UA2)?,
             }
         }
 
@@ -793,6 +792,10 @@ pub enum PdfStandard {
     #[string("ua-1")]
     #[serde(rename = "ua-1")]
     UA_1,
+    /// Experimental PDF/UA-2 checks for PDF 2.0.
+    #[string("ua-2")]
+    #[serde(rename = "ua-2")]
+    UA_2,
 }
 
 impl From<PdfVersion> for PdfStandard {
@@ -825,6 +828,7 @@ impl From<Validator> for PdfStandard {
             },
             Validator::Ua(accessibility) => match accessibility {
                 Accessibility::UA1 => PdfStandard::UA_1,
+                Accessibility::UA2 => PdfStandard::UA_2,
             },
         }
     }

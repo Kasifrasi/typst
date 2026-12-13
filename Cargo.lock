@@ -1607,7 +1607,7 @@ dependencies = [
 [[package]]
 name = "krilla"
 version = "0.8.2"
-source = "git+https://github.com/Kasifrasi/krilla?rev=0836415521320ffff2a98ade7c8b32e12e9433de#0836415521320ffff2a98ade7c8b32e12e9433de"
+source = "git+https://github.com/Kasifrasi/krilla?rev=c5a68cf4f8c37729dbb493888486905406d26661#c5a68cf4f8c37729dbb493888486905406d26661"
 dependencies = [
  "base64 0.23.1",
  "bumpalo",
@@ -1634,6 +1634,7 @@ dependencies = [
  "unicode-linebreak",
  "unicode-script",
  "unicode-segmentation",
+ "write-fonts",
  "xmlwriter",
  "xmp-writer",
  "yoke",
@@ -1643,7 +1644,7 @@ dependencies = [
 [[package]]
 name = "krilla-svg"
 version = "0.8.1"
-source = "git+https://github.com/Kasifrasi/krilla?rev=0836415521320ffff2a98ade7c8b32e12e9433de#0836415521320ffff2a98ade7c8b32e12e9433de"
+source = "git+https://github.com/Kasifrasi/krilla?rev=c5a68cf4f8c37729dbb493888486905406d26661#c5a68cf4f8c37729dbb493888486905406d26661"
 dependencies = [
  "flate2",
  "krilla",

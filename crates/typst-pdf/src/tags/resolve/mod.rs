@@ -1,6 +1,7 @@
 use std::num::NonZeroU16;
 
 use ecow::EcoVec;
+use krilla::configure::Accessibility;
 use krilla::tagging::{self as kt, Identifier, Node, Tag, TagKind, TagTree};
 use smallvec::SmallVec;
 use typst_library::diag::{At, SourceDiagnostic, SourceResult, error};
@@ -78,7 +79,8 @@ pub fn resolve(gc: &mut GlobalContext) -> SourceResult<(Option<Locale>, TagTree)
         errors: std::mem::take(&mut gc.tags.tree.errors),
     };
 
-    let mut accum = Accumulator::root();
+    let ua2 = gc.options.validators().accessibility() == Some(Accessibility::UA2);
+    let mut accum = Accumulator::root(ua2);
     accum.reserve(root.nodes().len());
 
     for child in root.nodes() {
@@ -136,7 +138,7 @@ fn resolve_group_node(
     let mut nested_children = None;
     let children = if let Some(tag) = &tag {
         let nesting = element_kind(tag);
-        nested_children.insert(accum.nest(nesting))
+        nested_children.insert(accum.nest(nesting, matches!(tag, TagKind::Div(_))))
     } else {
         &mut *accum
     };

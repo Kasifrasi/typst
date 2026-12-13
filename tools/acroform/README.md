@@ -38,6 +38,15 @@ tool=tools/acroform
   require a supported editing font. The examples use a bundled static
   TrueType font where needed. Validate original and edited files separately.
 
+## Experimental PDF/UA-2
+
+Use `--pdf-standard ua-2` for PDF 2.0 or `--pdf-standard a-4,ua-2`
+for both profiles. Supply a descriptive form label for each field. Typst
+copies the accessible name to each widget's /Contents. For repeated
+controls, review the name in context on each page. The profile includes
+metadata and form checks. Verify the exported file with an independent
+validator and assistive technology before relying on its accessibility.
+
 ## Check the generated files
 
 Use Python with pypdf and assertions enabled. The browser checks require
@@ -47,6 +56,9 @@ Playwright with Firefox. Run them only on these trusted examples.
 python3 "$tool/check.py" "$bin"
 python3 "$tool/check-example.py" "$bin" --out samples
 python3 "$tool/check-example.py" "$bin" --pdf-standard 2.0
+python3 "$tool/check-example.py" "$bin" --pdf-standard ua-2
+python3 "$tool/check-example.py" "$bin" --pdf-standard a-4,ua-2 --out combined
+verapdf --format text combined/*.pdf
 python3 "$tool/check-example.py" "$bin" --pdf-standard ua-1 --out ua
 verapdf --format text -f ua1 ua/example-*.pdf
 verapdf --format text mixed.pdf
@@ -86,3 +98,16 @@ page selection to remove sensitive values. A shared dropdown uses the
 first exported placement's style. If the selected radio is excluded, the
 remaining options start unselected. Distinct buttons may share an export
 name while only the labelled selection has an active appearance.
+
+### Optional editing font checks
+
+With fontTools and pypdf installed, pass the matching Krilla checkout.
+Temporary test fonts stay outside the source tree. The check embeds the
+second face of a generated collection and two weights of both variable
+fonts. It reads the editing resources and verifies previously unused
+characters, glyph counts, checksums and weight.
+
+```sh
+python3 "$tool/check-fonts.py" "$bin" /path/to/krilla --out font-examples
+verapdf --format text font-examples/*-a-4.pdf
+```

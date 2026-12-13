@@ -17,10 +17,29 @@ LABELS = {
 }
 
 
-def check(path, lang):
+def check(path, lang, ua2):
     pdf = PdfReader(path)
     root = pdf.trailer["/Root"]
     assert root["/Lang"] == lang
+    if ua2:
+        assert pdf.pdf_header == "%PDF-2.0"
+        assert root["/MarkInfo"]["/Marked"]
+        assert all(page["/Tabs"] == "/S" for page in pdf.pages)
+
+        # ISO 32005 treats Div as transparent for Document containment.
+        def check_document_children(obj):
+            for ref in obj["/K"]:
+                child = ref.get_object()
+                assert child["/S"] != "/Span"
+                if child["/S"] == "/Div":
+                    check_document_children(child)
+
+        doc = root["/StructTreeRoot"]["/K"]
+        if isinstance(doc, list):
+            assert len(doc) == 1
+            doc = doc[0].get_object()
+        assert doc["/S"] == "/Document"
+        check_document_children(doc)
     assert [len(page["/Annots"]) for page in pdf.pages] == [18, 20]
     form = root["/AcroForm"]
     fields = {ref.get_object()["/T"]: ref.get_object() for ref in form["/Fields"]}
@@ -62,6 +81,9 @@ def check(path, lang):
             remaining.remove(ref)
             widget = ref.get_object()
             assert widget["/F"] & 4
+            if ua2:
+                assert widget["/Contents"] == field["/TU"]
+                assert "/StructParent" in widget
             text = pdf.pages[0].extract_xform_text(widget["/AP"]["/N"])
             assert text.split()[0] == field["/V"], (field["/T"], text)
     assert not remaining
@@ -84,7 +106,7 @@ def main():
                 args.typst, "compile", "--ignore-system-fonts", "--input", f"lang={lang}",
                 "--pdf-standard", args.pdf_standard, source, path,
             ], check=True)
-            check(path, lang)
+            check(path, lang, "ua-2" in args.pdf_standard.split(","))
 
 
 if __name__ == "__main__":

@@ -953,8 +953,11 @@ impl ShowSet for Packed<FormRadioButton> {
 /// For editing in PDF 1.x, Typst selects a standard PDF font matching your
 /// font's style. For PDF 2.0, including PDF/A-4, Typst embeds the complete
 /// selected font so that readers can enter characters absent from the initial
-/// value. This increases the file size. Use a standalone, static TrueType
-/// font with a Unicode character map that permits editable embedding, e.g.
+/// value. This increases the file size. Supported sources include individual
+/// TrueType faces in collections and static instances of variable TrueType
+/// and CFF2 fonts. Instancing can discard advanced layout tables. For broad
+/// compatibility, use a static TrueType font with a Unicode character map
+/// that permits editable embedding, e.g.
 /// `#show form.textbox: set text(font: "DejaVu Sans Mono")`. The same
 /// requirement applies to empty fields and to @form.choice[choice fields].
 #[elem(name = "textbox", since = "unreleased", Locatable, Tagged, ShowSet)]

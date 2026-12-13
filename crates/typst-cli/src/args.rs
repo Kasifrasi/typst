@@ -788,6 +788,9 @@ pub enum PdfStandard {
     /// PDF/UA-1.
     #[value(name = "ua-1")]
     UA_1,
+    /// Experimental PDF/UA-2 checks for PDF 2.0.
+    #[value(name = "ua-2")]
+    UA_2,
 }
 
 display_possible_values!(PdfStandard);

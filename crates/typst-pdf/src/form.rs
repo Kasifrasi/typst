@@ -8,7 +8,7 @@ use krilla::action::{
     SubmitFormAction,
 };
 use krilla::annotation as ka;
-use krilla::configure::PdfVersion;
+use krilla::configure::{Accessibility, PdfVersion};
 use krilla::form as kf;
 use krilla::form::variable_text::{FormFont, TextAlignment, VariableAppearance};
 use krilla::geom as kg;
@@ -370,6 +370,7 @@ impl Field {
         {
             self.set_editing_style(ap, alignment);
         }
+        let describe = annotation.describe;
         let identifier = match &mut self.krilla_field {
             kf::FieldKind::PushButton(form_field) => {
                 let body = annotation
@@ -382,7 +383,7 @@ impl Field {
                     .with_rollover_appearance(body.hover)
                     .with_down_appearance(body.down);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::Checkbox(form_field) => {
                 let (body_off, body_on) = annotation
@@ -397,7 +398,7 @@ impl Field {
                     .with_on_rollover_appearance(body_on.hover)
                     .with_on_down_appearance(body_on.down);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::Radio(form_field) => {
                 let value = annotation
@@ -431,7 +432,7 @@ impl Field {
                     .with_on_rollover_appearance(body_on.hover)
                     .with_on_down_appearance(body_on.down);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::Text(form_field) => {
                 let body = annotation
@@ -441,7 +442,7 @@ impl Field {
                     .at(span)?;
                 let widget = form_field.new_widget(annotation.bbox, body.normal);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::ListBox(form_field) => {
                 let body = annotation
@@ -451,7 +452,7 @@ impl Field {
                     .at(span)?;
                 let widget = form_field.new_widget(annotation.bbox, body.normal);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::ComboBox(form_field) => {
                 let body = annotation
@@ -461,7 +462,7 @@ impl Field {
                     .at(span)?;
                 let widget = form_field.new_widget(annotation.bbox, body.normal);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
             kf::FieldKind::Signature(form_field) => {
                 let body = annotation
@@ -471,7 +472,7 @@ impl Field {
                     .at(span)?;
                 let widget = form_field.new_widget(annotation.bbox, body.normal);
 
-                insert_annotation(span, page, form_field, widget, action)?
+                insert_annotation(span, page, form_field, widget, action, describe)?
             }
         };
 
@@ -485,10 +486,19 @@ fn insert_annotation<FT, A>(
     form_field: &mut kf::FormField<FT>,
     mut widget: ka::WidgetAnnotation<A>,
     action: Option<Action>,
+    describe: bool,
 ) -> SourceResult<Identifier>
 where
     ka::WidgetAnnotation<A>: Into<ka::WidgetAnnotationKind>,
 {
+    // A widget with additional actions needs its own description in PDF/UA-2.
+    if describe {
+        let Some(label) = form_field.alt_name().filter(|s| !s.trim().is_empty()) else {
+            bail!(span, "a PDF/UA-2 form widget needs a description";
+                hint: "associate a non-empty form label with this field");
+        };
+        widget = widget.with_contents(label.to_owned());
+    }
     widget.set_action_mouse_press(action);
 
     let annotation = ka::Annotation::from(widget).with_location(Some(span.into_raw()));
@@ -498,6 +508,8 @@ where
 /// A widget annotation containing appearance streams.
 #[derive(Debug)]
 pub(crate) struct WidgetAnnotation {
+    /// Supply an annotation description for PDF/UA-2.
+    describe: bool,
     /// The annotation id of this annotation in the tag tree, if any.
     pub annotation_id: Option<AnnotationId>,
     /// The location of the field this widget belongs to.
@@ -731,6 +743,7 @@ pub(crate) fn handle_field_widget(
     gc.tags.in_widget = None;
 
     let annotation = WidgetAnnotation {
+        describe: gc.options.validators().accessibility() == Some(Accessibility::UA2),
         annotation_id,
         span: widget.span,
         field_location: widget.field_location,

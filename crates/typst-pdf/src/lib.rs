@@ -118,11 +118,12 @@ impl PdfOptions {
             }
         }
 
-        const ACCESSIBLE: [(PdfStandard, &str); 4] = [
+        const ACCESSIBLE: [(PdfStandard, &str); 5] = [
             (PdfStandard::A_1a, "PDF/A-1a"),
             (PdfStandard::A_2a, "PDF/A-2a"),
             (PdfStandard::A_3a, "PDF/A-3a"),
             (PdfStandard::UA_1, "PDF/UA-1"),
+            (PdfStandard::UA_2, "PDF/UA-2"),
         ];
         for (standard, name) in ACCESSIBLE {
             if format.standard.v.standards().any(|s| s == standard) {
@@ -164,8 +165,7 @@ impl PdfOptions<Complete> {
         self.format.pages.v.is_none() && self.format.tagged.v.unwrap_or(true)
     }
 
-    /// Returns the accessibility validator. Returns `Some` for PDF/UA-1, and in
-    /// the future maybe PDF/UA-2.
+    /// Returns the accessibility validator for PDF/UA-1 or PDF/UA-2.
     pub(crate) fn validators(&self) -> Validators {
         self.format.standard.v.config.validators()
     }

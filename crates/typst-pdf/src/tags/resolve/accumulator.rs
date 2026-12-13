@@ -5,34 +5,44 @@ use crate::tags::resolve::{ElementKind, element_kind};
 pub struct Accumulator {
     pub nesting: ElementKind,
     buf: Vec<Node>,
-    // An intermediate `Span` node to collect marked content sequences.
-    // Grouping elements may not contain marked content sequences directly, so
-    // they are wrapped into a `Span`.
+    // ISO 32005 treats Div as transparent. Directly below Document,
+    // a block placement attribute does not make a Span a paragraph.
+    document_paragraphs: bool,
+    // Consecutive marked content under a grouping element.
     grouping_span: Option<Vec<Node>>,
 }
 
 impl Accumulator {
     /// Create a new accumulator.
-    fn new(nesting: ElementKind) -> Self {
-        Self { nesting, buf: Vec::new(), grouping_span: None }
+    fn new(nesting: ElementKind, document_paragraphs: bool) -> Self {
+        Self {
+            nesting,
+            document_paragraphs,
+            buf: Vec::new(),
+            grouping_span: None,
+        }
     }
 
     /// Create a new accumulator.
-    pub fn root() -> Self {
-        Self::new(ElementKind::Grouping)
+    pub fn root(ua2: bool) -> Self {
+        Self::new(ElementKind::Grouping, ua2)
     }
 
     /// Create a new nested accumulator. This will flush any intermediate
     /// grouping span, to ensure correct ordering of nested groups.
-    pub fn nest(&mut self, nesting: ElementKind) -> Self {
+    pub fn nest(&mut self, nesting: ElementKind, transparent: bool) -> Self {
         self.flush_grouping_span();
-        Self::new(nesting)
+        Self::new(nesting, self.document_paragraphs && transparent)
     }
 
     /// Flush any intermediate grouping span into the nodes array.
     fn flush_grouping_span(&mut self) {
         if let Some(span_nodes) = self.grouping_span.take() {
-            let tag = Tag::Span.with_placement(Some(kt::Placement::Block));
+            let tag: kt::TagKind = if self.document_paragraphs {
+                Tag::P.into()
+            } else {
+                Tag::Span.with_placement(Some(kt::Placement::Block)).into()
+            };
             let group = TagGroup::with_children(tag, span_nodes);
             self.buf.push(group.into());
         }
@@ -42,6 +52,12 @@ impl Accumulator {
     pub fn push(&mut self, mut node: Node) {
         if self.nesting == ElementKind::Grouping {
             match &mut node {
+                Node::Group(group)
+                    if self.document_paragraphs
+                        && matches!(group.tag, kt::TagKind::Span(_)) =>
+                {
+                    self.grouping_span.get_or_insert_default().push(node);
+                }
                 Node::Group(group) => {
                     self.flush_grouping_span();
 

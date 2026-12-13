@@ -133,6 +133,19 @@ for profile in ("2.0", "a-4", "a-4f", "a-4e"):
         assert field.get("/AA") == fields[field["/T"]].get("/AA")
     assert list(modern["/CO"]) == [modern["/Fields"][2], modern["/Fields"][1]]
 
+# PDF/UA-2 requires PDF 2.0, tags and descriptions on these widgets.
+unlabeled = embedded + '#set document(title: "Test")\n#form[#form.textbox()]'
+for profile, reason in [
+    ("ua-2", "a PDF/UA-2 form widget needs a description"),
+    ("1.7,ua-2", "PDF 1.7 is not compatible with PDF/UA-2"),
+    ("ua-1,ua-2", "choose at most one PDF/UA standard"),
+]:
+    compile_form(unlabeled, "--pdf-standard", profile, error=reason)
+compile_form(
+    unlabeled, "--pdf-standard", "ua-2", "--pdf-tagged=false",
+    error="cannot disable PDF tags when exporting a PDF/UA-2 document",
+)
+
 empty = compile_form(
     embedded + '#form[#form.textbox() #form.choice(options: ("x",), multiple: true)]',
     "--ignore-system-fonts", "--pdf-standard", "2.0",
